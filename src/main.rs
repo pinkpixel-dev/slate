@@ -29,7 +29,12 @@ use gpui_kit::*;
 
 use crate::single_instance::{Claim, Request};
 use crate::storage::Storage;
-use crate::workspace::Workspace;
+use crate::workspace::{
+    CloseTab, FindInFiles, FindNext, FindPrevious, GoToLine, NewFile, NextTab, Open, OpenFolder,
+    OpenSettings, PreviousTab, QuickOpen, Quit, ReopenClosedTab, Save, SaveAs, ToggleCommandPalette,
+    ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace, ToggleWordWrap, Workspace,
+    DuplicateLine, JoinLines, MoveLineDown, MoveLineUp, ToggleComment,
+};
 
 const APP_ID: &str = "dev.pinkpixel.Slate";
 
@@ -127,6 +132,7 @@ fn main() {
         theme::init(storage.themes_dir(), cx);
         sidebar::init(cx);
         workspace::init(cx);
+        cx.set_menus(build_menus());
 
         // Closing the last window ends the process, like any desktop editor.
         cx.on_window_closed(|cx, _| {
@@ -250,6 +256,78 @@ mod tests {
     }
 }
 
+
+fn build_menus() -> Vec<Menu> {
+    use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Replace, Search, SelectAll, Undo};
+
+    vec![
+        Menu::new("File").items([
+            MenuItem::action("New File", NewFile),
+            MenuItem::action("Open File...", Open),
+            MenuItem::action("Open Folder...", OpenFolder),
+            MenuItem::separator(),
+            MenuItem::action("Save", Save),
+            MenuItem::action("Save As...", SaveAs),
+            MenuItem::separator(),
+            MenuItem::action("Close Tab", CloseTab),
+            MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
+            MenuItem::separator(),
+            MenuItem::action("Quit", Quit),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::action("Undo", Undo),
+            MenuItem::action("Redo", Redo),
+            MenuItem::separator(),
+            MenuItem::action("Cut", Cut),
+            MenuItem::action("Copy", Copy),
+            MenuItem::action("Paste", Paste),
+            MenuItem::separator(),
+            MenuItem::action("Select All", SelectAll),
+        ]),
+        Menu::new("Selection").items([
+            MenuItem::action("Select All", SelectAll),
+            MenuItem::separator(),
+            MenuItem::action("Duplicate Line", DuplicateLine),
+            MenuItem::action("Move Line Up", MoveLineUp),
+            MenuItem::action("Move Line Down", MoveLineDown),
+            MenuItem::separator(),
+            MenuItem::action("Toggle Comment", ToggleComment),
+            MenuItem::action("Join Lines", JoinLines),
+        ]),
+        Menu::new("Find").items([
+            MenuItem::action("Find...", Search),
+            MenuItem::action("Find Next", FindNext),
+            MenuItem::action("Find Previous", FindPrevious),
+            MenuItem::separator(),
+            MenuItem::action("Replace...", Replace),
+            MenuItem::separator(),
+            MenuItem::action("Find in Files...", FindInFiles),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Command Palette...", ToggleCommandPalette),
+            MenuItem::separator(),
+            MenuItem::action("Toggle Sidebar", ToggleSidebar),
+            MenuItem::action("Toggle Minimap", ToggleMinimap),
+            MenuItem::action("Toggle Word Wrap", ToggleWordWrap),
+            MenuItem::action("Toggle Whitespace", ToggleWhitespace),
+            MenuItem::action("Toggle Markdown Preview", TogglePreview),
+            MenuItem::separator(),
+            MenuItem::action("Next Tab", NextTab),
+            MenuItem::action("Previous Tab", PreviousTab),
+        ]),
+        Menu::new("Goto").items([
+            MenuItem::action("Quick Open...", QuickOpen),
+            MenuItem::action("Go to Line...", GoToLine),
+            MenuItem::separator(),
+            MenuItem::action("Next Tab", NextTab),
+            MenuItem::action("Previous Tab", PreviousTab),
+            MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
+        ]),
+        Menu::new("Preferences").items([
+            MenuItem::action("Settings...", OpenSettings),
+        ]),
+    ]
+}
 fn activation_token() -> Option<String> {
     #[cfg(target_os = "linux")]
     {

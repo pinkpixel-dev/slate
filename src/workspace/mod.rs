@@ -66,9 +66,14 @@ use crate::theme::{ThemeCatalog, ThemeWatcher};
 use buffer::{Buffer, BufferId};
 use disk_watch::FileWatcher;
 use find_bar::FindBar;
+pub use find_in_files::FindInFiles;
 use find_in_files::FindInFilesState;
+pub use go_to_line::GoToLine;
+pub use minimap::ToggleMinimap;
 use minimap::MinimapDrag;
-use preview::TogglePreview;
+pub use palette::ToggleCommandPalette;
+pub use preview::TogglePreview;
+pub use quick_open::QuickOpen;
 use quick_open::QuickOpenState;
 use settings_panel::FontPickers;
 
@@ -93,6 +98,8 @@ actions!(
         FindPrevious,
     ]
 );
+
+pub use editing::{DuplicateLine, JoinLines, MoveLineDown, MoveLineUp, ToggleComment};
 
 const KEY_CONTEXT: &str = "Workspace";
 /// How many closed files Ctrl+Shift+T can bring back.

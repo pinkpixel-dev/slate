@@ -29,6 +29,8 @@ pub struct Settings {
     pub trim_whitespace_on_save: bool,
     /// Suggest the rest of a word from open tabs as ghost text that Tab accepts.
     pub word_complete: bool,
+    /// How the title bar shows commands: icon buttons or a text menu bar.
+    pub menu_style: MenuStyle,
     /// Theme name; `None` means Slate Dark.
     pub theme: Option<String>,
     /// Font overrides; `None` keeps the theme's (or Kit's) default.
@@ -53,6 +55,7 @@ impl Default for Settings {
             color_swatches: true,
             trim_whitespace_on_save: false,
             word_complete: true,
+            menu_style: MenuStyle::default(),
             theme: None,
             ui_font: None,
             ui_font_size: None,
@@ -76,6 +79,16 @@ pub enum TabColorMode {
     Off,
 }
 
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuStyle {
+    /// Icon buttons in the title bar.
+    #[default]
+    Icons,
+    /// Text menu bar in the title bar.
+    Text,
+}
 /// Things Slate remembers between runs, saved to `~/.local/state/slate/state.json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

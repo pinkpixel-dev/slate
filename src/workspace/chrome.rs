@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Rope, RopeExt as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::status_bar::StatusBar;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, h_flex,
@@ -12,9 +12,12 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{
-    KEY_CONTEXT, NewFile, TogglePreview, Open, OpenSettings, Save, ToggleSidebar, ToggleWhitespace, ToggleWordWrap,
-    Workspace,
+    CloseTab, DuplicateLine, FindInFiles, FindNext, FindPrevious, GoToLine, JoinLines, KEY_CONTEXT, MoveLineDown,
+    MoveLineUp, NewFile, NextTab, Open, OpenFolder, OpenSettings, PreviousTab, QuickOpen, Quit, ReopenClosedTab, Save,
+    SaveAs, ToggleCommandPalette, ToggleComment, ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace,
+    ToggleWordWrap, Workspace,
 };
+use crate::storage::MenuStyle;
 use crate::theme::{DEFAULT_THEME_NAME, ThemeCatalog};
 
 /// Title bar height; gpui-kit's default is 34px.
@@ -34,6 +37,11 @@ impl Workspace {
             .and_then(Path::parent)
             .map(display_dir);
 
+        let left = match self.settings.menu_style {
+            MenuStyle::Icons => self.render_icon_title_left(folder.clone(), cx).into_any_element(),
+            MenuStyle::Text => self.render_text_title_left(folder.clone(), cx).into_any_element(),
+        };
+
         TitleBar::new()
             .h(px(TITLE_BAR_HEIGHT))
             .on_close_window(move |_, window, cx| {
@@ -44,71 +52,112 @@ impl Workspace {
                     window.remove_window();
                 }
             })
+            .child(left)
+    }
+
+    fn render_icon_title_left(&self, folder: Option<String>, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_1()
+            .items_center()
+            .min_w_0()
             .child(
-                h_flex()
-                    .gap_1()
-                    .items_center()
-                    .min_w_0()
-                    .child(
-                        Button::new("toggle-sidebar")
-                            .ghost()
-                            .with_size(px(TITLE_BUTTON_SIZE))
-                            .icon(IconName::PanelLeft)
-                            .selected(self.sidebar_open)
-                            .accessibility_label("Toggle Sidebar")
-                            .tooltip_with_action("Toggle Sidebar", &ToggleSidebar, Some(KEY_CONTEXT))
-                            .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx)),
-                    )
-                    .child(
-                        Button::new("new-file")
-                            .ghost()
-                            .with_size(px(TITLE_BUTTON_SIZE))
-                            .icon(Icon::new(CatalogIcon::FilePlus))
-                            .accessibility_label("New File")
-                            .tooltip_with_action("New File", &NewFile, Some(KEY_CONTEXT))
-                            .on_click(|_, window, cx| window.dispatch_action(Box::new(NewFile), cx)),
-                    )
-                    .child(
-                        Button::new("open")
-                            .ghost()
-                            .with_size(px(TITLE_BUTTON_SIZE))
-                            .icon(Icon::new(CatalogIcon::FolderOpen))
-                            .accessibility_label("Open")
-                            .tooltip_with_action("Open", &Open, Some(KEY_CONTEXT))
-                            .on_click(|_, window, cx| window.dispatch_action(Box::new(Open), cx)),
-                    )
-                    .child(self.render_recent_button(cx))
-                    .child(
-                        Button::new("save")
-                            .ghost()
-                            .with_size(px(TITLE_BUTTON_SIZE))
-                            .icon(Icon::new(CatalogIcon::Save))
-                            .accessibility_label("Save")
-                            .tooltip_with_action("Save", &Save, Some(KEY_CONTEXT))
-                            .on_click(|_, window, cx| window.dispatch_action(Box::new(Save), cx)),
-                    )
-                    .child(self.render_theme_button(cx))
-                    .child(
-                        Button::new("settings")
-                            .ghost()
-                            .with_size(px(TITLE_BUTTON_SIZE))
-                            .icon(IconName::Settings)
-                            .accessibility_label("Settings")
-                            .tooltip_with_action("Settings", &OpenSettings, Some(KEY_CONTEXT))
-                            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
-                    )
-                    .when_some(folder, |this, folder| {
-                        this.child(
-                            div()
-                                .ml_2()
-                                .min_w_0()
-                                .truncate()
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(folder),
-                        )
-                    }),
+                Button::new("toggle-sidebar")
+                    .ghost()
+                    .with_size(px(TITLE_BUTTON_SIZE))
+                    .icon(IconName::PanelLeft)
+                    .selected(self.sidebar_open)
+                    .accessibility_label("Toggle Sidebar")
+                    .tooltip_with_action("Toggle Sidebar", &ToggleSidebar, Some(KEY_CONTEXT))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx)),
             )
+            .child(
+                Button::new("new-file")
+                    .ghost()
+                    .with_size(px(TITLE_BUTTON_SIZE))
+                    .icon(Icon::new(CatalogIcon::FilePlus))
+                    .accessibility_label("New File")
+                    .tooltip_with_action("New File", &NewFile, Some(KEY_CONTEXT))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(NewFile), cx)),
+            )
+            .child(
+                Button::new("open")
+                    .ghost()
+                    .with_size(px(TITLE_BUTTON_SIZE))
+                    .icon(Icon::new(CatalogIcon::FolderOpen))
+                    .accessibility_label("Open")
+                    .tooltip_with_action("Open", &Open, Some(KEY_CONTEXT))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Open), cx)),
+            )
+            .child(self.render_recent_button(cx))
+            .child(
+                Button::new("save")
+                    .ghost()
+                    .with_size(px(TITLE_BUTTON_SIZE))
+                    .icon(Icon::new(CatalogIcon::Save))
+                    .accessibility_label("Save")
+                    .tooltip_with_action("Save", &Save, Some(KEY_CONTEXT))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(Save), cx)),
+            )
+            .child(self.render_theme_button(cx))
+            .child(
+                Button::new("settings")
+                    .ghost()
+                    .with_size(px(TITLE_BUTTON_SIZE))
+                    .icon(IconName::Settings)
+                    .accessibility_label("Settings")
+                    .tooltip_with_action("Settings", &OpenSettings, Some(KEY_CONTEXT))
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenSettings), cx)),
+            )
+            .when_some(folder, |this, folder| {
+                this.child(
+                    div()
+                        .ml_2()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(folder),
+                )
+            })
+    }
+
+    fn render_text_title_left(&self, folder: Option<String>, cx: &mut Context<Self>) -> impl IntoElement {
+        h_flex()
+            .gap_0()
+            .items_center()
+            .min_w_0()
+            .child(self.render_text_menu("File", "file-menu", file_menu, cx))
+            .child(self.render_text_menu("Edit", "edit-menu", edit_menu, cx))
+            .child(self.render_text_menu("Selection", "selection-menu", selection_menu, cx))
+            .child(self.render_text_menu("Find", "find-menu", find_menu, cx))
+            .child(self.render_text_menu("View", "view-menu", view_menu, cx))
+            .child(self.render_text_menu("Goto", "goto-menu", goto_menu, cx))
+            .child(self.render_text_menu("Preferences", "preferences-menu", preferences_menu, cx))
+            .when_some(folder, |this, folder| {
+                this.child(
+                    div()
+                        .ml_3()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(folder),
+                )
+            })
+    }
+
+    fn render_text_menu(
+        &self,
+        label: &str,
+        id: impl Into<ElementId>,
+        build: fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu,
+        _cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        Button::new(id)
+            .ghost()
+            .small()
+            .label(label.to_string())
+            .dropdown_menu(move |menu, window, cx| build(menu, window, cx))
     }
 
     fn render_recent_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -246,6 +295,87 @@ impl Workspace {
     }
 }
 
+
+fn action_item<A: Action>(menu: PopupMenu, label: &str, action: A) -> PopupMenu {
+    menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+        window.dispatch_action(action.boxed_clone(), cx);
+    }))
+}
+
+fn file_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    menu = action_item(menu, "New File", NewFile);
+    menu = action_item(menu, "Open File...", Open);
+    menu = action_item(menu, "Open Folder...", OpenFolder);
+    menu = menu.separator();
+    menu = action_item(menu, "Save", Save);
+    menu = action_item(menu, "Save As...", SaveAs);
+    menu = menu.separator();
+    menu = action_item(menu, "Close Tab", CloseTab);
+    menu = action_item(menu, "Reopen Closed Tab", ReopenClosedTab);
+    menu = menu.separator();
+    action_item(menu, "Quit", Quit)
+}
+
+fn edit_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+    menu = action_item(menu, "Undo", Undo);
+    menu = action_item(menu, "Redo", Redo);
+    menu = menu.separator();
+    menu = action_item(menu, "Cut", Cut);
+    menu = action_item(menu, "Copy", Copy);
+    menu = action_item(menu, "Paste", Paste);
+    menu = menu.separator();
+    action_item(menu, "Select All", SelectAll)
+}
+
+fn selection_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    use gpui_kit::component::input::SelectAll;
+    menu = action_item(menu, "Select All", SelectAll);
+    menu = menu.separator();
+    menu = action_item(menu, "Duplicate Line", DuplicateLine);
+    menu = action_item(menu, "Move Line Up", MoveLineUp);
+    menu = action_item(menu, "Move Line Down", MoveLineDown);
+    menu = menu.separator();
+    menu = action_item(menu, "Toggle Comment", ToggleComment);
+    action_item(menu, "Join Lines", JoinLines)
+}
+
+fn find_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    use gpui_kit::component::input::{Replace, Search};
+    menu = action_item(menu, "Find...", Search);
+    menu = action_item(menu, "Find Next", FindNext);
+    menu = action_item(menu, "Find Previous", FindPrevious);
+    menu = menu.separator();
+    menu = action_item(menu, "Replace...", Replace);
+    menu = menu.separator();
+    action_item(menu, "Find in Files...", FindInFiles)
+}
+
+fn view_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    menu = action_item(menu, "Command Palette...", ToggleCommandPalette);
+    menu = menu.separator();
+    menu = action_item(menu, "Toggle Sidebar", ToggleSidebar);
+    menu = action_item(menu, "Toggle Minimap", ToggleMinimap);
+    menu = action_item(menu, "Toggle Word Wrap", ToggleWordWrap);
+    menu = action_item(menu, "Toggle Whitespace", ToggleWhitespace);
+    menu = action_item(menu, "Toggle Markdown Preview", TogglePreview);
+    menu = menu.separator();
+    menu = action_item(menu, "Next Tab", NextTab);
+    action_item(menu, "Previous Tab", PreviousTab)
+}
+
+fn goto_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    menu = action_item(menu, "Quick Open...", QuickOpen);
+    menu = action_item(menu, "Go to Line...", GoToLine);
+    menu = menu.separator();
+    menu = action_item(menu, "Next Tab", NextTab);
+    menu = action_item(menu, "Previous Tab", PreviousTab);
+    action_item(menu, "Reopen Closed Tab", ReopenClosedTab)
+}
+
+fn preferences_menu(menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+    action_item(menu, "Settings...", OpenSettings)
+}
 /// "12 selected", or "40 selected, 3 lines" when the selection spans lines.
 /// Counted on the rope, so a big select-all doesn't copy the text on every redraw.
 fn selection_summary(text: &Rope, selected: std::ops::Range<usize>) -> Option<String> {

@@ -97,6 +97,15 @@ impl Workspace {
         }
     }
 
+    pub(super) fn set_menu_style(&mut self, style: crate::storage::MenuStyle, cx: &mut Context<Self>) {
+        if self.settings.menu_style == style {
+            return;
+        }
+        self.settings.menu_style = style;
+        self.save_settings();
+        cx.notify();
+    }
+
     /// Something in the custom themes folder changed: reload it and reapply,
     /// so edits to the active theme show up right away.
     pub(super) fn on_themes_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {

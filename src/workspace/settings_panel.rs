@@ -10,7 +10,7 @@ use gpui_kit::*;
 
 use super::chrome::display_dir;
 use super::{OpenSettings, Workspace};
-use crate::storage::{Settings, TabColorMode};
+use crate::storage::{MenuStyle, Settings, TabColorMode};
 use crate::theme::{DEFAULT_THEME_NAME, FontLists, ThemeCatalog};
 
 type FontSelect = Entity<SelectState<SearchableVec<SharedString>>>;
@@ -220,7 +220,7 @@ fn size_field(
     )
 }
 
-fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 3] {
+fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 4] {
     let (get_mode, set_mode) = (this.clone(), this.clone());
     let tab_colors = SettingField::dropdown(
         vec![
@@ -313,7 +313,27 @@ fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 3] {
     )
     .default_value(true);
 
+    let (get_menu, set_menu) = (this.clone(), this.clone());
+    let menu_style = SettingField::dropdown(
+        vec![("icons".into(), "Icons".into()), ("text".into(), "Text menu".into())],
+        move |cx| match current(&get_menu, cx).menu_style {
+            MenuStyle::Icons => "icons".into(),
+            MenuStyle::Text => "text".into(),
+        },
+        move |mode: SharedString, cx| {
+            let mode = match mode.as_ref() {
+                "text" => MenuStyle::Text,
+                _ => MenuStyle::Icons,
+            };
+            _ = set_menu.update(cx, |workspace, cx| workspace.set_menu_style(mode, cx));
+        },
+    )
+    .default_value("icons");
+
     [
+        SettingGroup::new()
+            .title("Appearance")
+            .item(SettingItem::new("Title bar menu", menu_style).description("Show icon buttons or a text menu bar")),
         SettingGroup::new()
             .title("Editor")
             .item(SettingItem::new("Word wrap", wrap))

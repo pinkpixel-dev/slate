@@ -269,7 +269,7 @@ fn word_label(words: usize) -> String {
 
 /// A folder path for display, with the home directory shortened to `~`.
 pub(super) fn display_dir(dir: &Path) -> String {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let home = crate::home_dir();
     match home.as_deref().and_then(|home| dir.strip_prefix(home).ok()) {
         Some(rest) if rest.as_os_str().is_empty() => "~".into(),
         Some(rest) => format!("~/{}", rest.display()),

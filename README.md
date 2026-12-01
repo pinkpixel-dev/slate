@@ -1,6 +1,6 @@
 # Slate
 
-**A fast, minimal text editor for Linux, built with GPUI Kit**
+**A fast, minimal text editor, built with GPUI Kit**
 
 ![Slate editor](screenshot.png)
 
@@ -26,7 +26,7 @@
 - A dot by the file name when you have unsaved edits. Closing an unsaved tab asks Save / Don't Save / Cancel, and so does quitting when session restore is off or you opened Slate with files
 - Word wrap (`Alt+Z`) and Show Whitespace toggles in the status bar, next to the cursor position, a count of what's selected, and the language. Markdown and plain text tabs get a word count there too
 - Slate guesses each file's indentation (tabs or spaces, and how wide) and line endings when it opens. Both show in the status bar, and clicking them lets you switch. A CRLF file stays CRLF when you save, unless you change it there
-- One Slate at a time: running `slate notes.txt` while Slate is already open adds a tab to that window instead of starting a second copy. Launched from an app launcher or file manager, it brings that window to the front too, Wayland included
+- One Slate at a time: running `slate notes.txt` while Slate is already open adds a tab to that window instead of starting a second copy. Launched from an app launcher or file manager, it brings that window to the front too
 - 39 built-in themes, including Slate Dark (charcoal surfaces with a muted cyan-blue accent), Slate Blue (blue-gray slate with blue, cyan, and purple syntax), Neon (dark charcoal with bright neon syntax colors), Catppuccin, Gruvbox, Tokyo Night, and Solarized. Switch from the palette button in the title bar
 - A minimap (`Ctrl+Shift+M`) with syntax colors along the right edge. Click or drag it to move around. It hides while word wrap is on
 - A live Markdown preview (`Ctrl+Shift+V`) that opens next to the editor and updates as you type
@@ -101,19 +101,19 @@ On anything else, build it yourself with the steps below.
 
 ## Requirements
 
-- Linux with a Wayland or X11 session
-- A working Vulkan driver
+- macOS, Windows, or Linux
 - Rust 1.92 or newer
+- A working graphics driver for GPUI's renderer
 
-I've only tested it on CachyOS with the COSMIC desktop so far. The file dialogs go through the XDG desktop portal, so you need a portal backend running (most desktops ship one).
+Slate is cross-platform, but Linux has the most direct package/runtime notes today. On Linux, Wayland and X11 sessions are supported. File dialogs and "Reveal in File Manager" use the platform's native integrations; on Linux that means an XDG desktop portal backend should be available on most desktop environments.
 
-On Arch-based systems, you probably already have the runtime libraries. If the build complains about something missing, these are the usual ones:
+On Arch-based Linux systems, you probably already have the runtime libraries. If the build complains about something missing, these are the usual ones:
 
 ```bash
 sudo pacman -S --needed base-devel vulkan-icd-loader libxkbcommon libxkbcommon-x11 wayland fontconfig openssl
 ```
 
-If Slate prints "couldn't open a window" and exits, it couldn't find a Vulkan driver. Run `vulkaninfo --summary` to check. On Arch, the driver packages are `vulkan-radeon`, `vulkan-intel`, and `nvidia-utils`. Also check that `VK_LOADER_DRIVERS_SELECT` isn't set to a filter that hides your GPU's driver. Some desktop sessions set it to `*intel*` even on machines without the Intel Vulkan driver.
+If Slate prints "couldn't open a window" on Linux and exits, it may not have found a usable Vulkan driver. Run `vulkaninfo --summary` to check. On Arch, the driver packages are `vulkan-radeon`, `vulkan-intel`, and `nvidia-utils`. Also check that `VK_LOADER_DRIVERS_SELECT` isn't set to a filter that hides your GPU's driver.
 
 ## Build and run
 
@@ -128,6 +128,8 @@ To open files straight away, pass them after `--`. A folder opens in the sidebar
 ```bash
 cargo run --release -- path/to/file.md
 ```
+
+Run `slate --help` to see the options and `slate --version` for the version. A file whose name starts with a dash has to go after `--`, or be written as `./name`.
 
 The first build compiles a lot of dependencies, so it takes a few minutes. After that, rebuilds are quick.
 

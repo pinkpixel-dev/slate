@@ -78,8 +78,8 @@ impl Workspace {
         window.push_notification(Notification::info("Path copied"), cx);
     }
 
-    /// Opens the file's folder with the file selected (through the desktop
-    /// portal, falling back to `xdg-open` on the folder).
+    /// Opens the file's folder with the file selected using the platform's
+    /// file manager integration.
     fn reveal(&mut self, id: BufferId, cx: &mut Context<Self>) {
         if let Some(path) = self.path_of(id) {
             cx.reveal_path(&path);

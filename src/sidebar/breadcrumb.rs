@@ -42,10 +42,10 @@ pub fn display_path(root: &Path, home: Option<&Path>) -> String {
 }
 
 pub fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    crate::home_dir()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

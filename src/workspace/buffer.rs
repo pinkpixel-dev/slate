@@ -18,6 +18,18 @@ use crate::text_format::Indent;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BufferId(pub u64);
 
+/// Where a tab's indentation came from. A changed default width follows only
+/// the tabs that haven't established their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IndentSource {
+    /// The preference, because the file showed no indentation.
+    Default,
+    /// The file's own leading whitespace.
+    Detected,
+    /// Picked for this tab from the status bar.
+    Chosen,
+}
+
 /// One open tab: its editor state, the file behind it, and its accent color.
 pub struct Buffer {
     pub id: BufferId,
@@ -37,6 +49,9 @@ pub struct Buffer {
     pub colors: Rc<Vec<ColorLine>>,
     /// What Tab inserts, guessed from the file and changeable from the status bar.
     pub indent: Indent,
+    /// Where `indent` came from, so a changed default width only touches the
+    /// tabs that follow it.
+    indent_source: IndentSource,
     /// Words in the text, counted when the status bar first needs them after an edit.
     pub word_count: Cell<Option<usize>>,
     _subscriptions: Vec<Subscription>,
@@ -47,13 +62,20 @@ impl Buffer {
         id: BufferId,
         document: Document,
         text: String,
+        default_indent_width: usize,
         show_whitespace: bool,
         word_wrap: bool,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
         let language = document.language().id;
-        let indent = Indent::detect(&text).unwrap_or_default();
+        let detected = Indent::detect_with(&text, default_indent_width);
+        let indent_source = if detected.is_some() {
+            IndentSource::Detected
+        } else {
+            IndentSource::Default
+        };
+        let indent = detected.unwrap_or_else(|| Indent::spaces(default_indent_width));
         let colors = Rc::new(color_values::scan(&text));
         let workspace = cx.entity().downgrade();
         let editor = cx.new(|cx| {
@@ -107,21 +129,43 @@ impl Buffer {
             minimap: MinimapState::default(),
             colors,
             indent,
+            indent_source,
             word_count: Cell::new(None),
             _subscriptions: subscriptions,
         }
     }
 
     pub fn set_indent(&mut self, indent: Indent, cx: &mut App) {
-        self.indent = indent;
-        self.editor.update(cx, |state, cx| state.set_tab_size(tab_size(indent), cx));
+        self.apply_indent(indent, IndentSource::Chosen, cx);
     }
 
-    /// Picks up the indentation of newly loaded text, when it has any.
-    pub fn detect_indent(&mut self, text: &str, cx: &mut App) {
-        if let Some(indent) = Indent::detect(text) {
-            self.set_indent(indent, cx);
+    /// Picks up the indentation of newly loaded text, or falls back to the
+    /// preferred width when the file has none.
+    pub fn detect_indent(&mut self, text: &str, default_width: usize, cx: &mut App) {
+        match Indent::detect_with(text, default_width) {
+            Some(indent) => self.apply_indent(indent, IndentSource::Detected, cx),
+            None => self.apply_indent(Indent::spaces(default_width), IndentSource::Default, cx),
         }
+    }
+
+    /// Follows a changed default width unless this tab's indentation came from
+    /// the file or was picked by hand.
+    pub fn apply_default_indent_width(&mut self, width: usize, cx: &mut App) {
+        match self.indent_source {
+            IndentSource::Default => {
+                self.apply_indent(Indent::spaces(width), IndentSource::Default, cx)
+            }
+            IndentSource::Detected if self.indent.hard_tabs => {
+                self.apply_indent(Indent::tabs(width), IndentSource::Detected, cx)
+            }
+            _ => {}
+        }
+    }
+
+    fn apply_indent(&mut self, indent: Indent, source: IndentSource, cx: &mut App) {
+        self.indent = indent;
+        self.indent_source = source;
+        self.editor.update(cx, |state, cx| state.set_tab_size(tab_size(indent), cx));
     }
 
     /// Words in the text, separated by whitespace.

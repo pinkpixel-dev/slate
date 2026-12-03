@@ -8,6 +8,7 @@ use super::buffer::{Buffer, BufferId};
 use super::files::notify_error;
 use crate::storage::{self, Settings, TabColorMode};
 use crate::tab_color::{self, TabColor};
+use crate::text_format::{MAX_INDENT_WIDTH, MIN_INDENT_WIDTH};
 
 impl Workspace {
     /// The color of the tab at `index`'s top line, if any. A color picked from
@@ -76,6 +77,22 @@ impl Workspace {
                 _ = this.update(cx, |workspace, cx| workspace.apply_word_wrap(window, cx));
             });
         });
+        cx.notify();
+    }
+
+    /// Changes the width used for tabs and for tabs that follow the
+    /// preference. Files with their own indentation, and widths picked from
+    /// the status bar, keep what they have.
+    pub(super) fn set_indent_width(&mut self, width: usize, cx: &mut Context<Self>) {
+        let width = width.clamp(MIN_INDENT_WIDTH, MAX_INDENT_WIDTH);
+        if self.settings.indent_width == width {
+            return;
+        }
+        self.settings.indent_width = width;
+        for buffer in &mut self.buffers {
+            buffer.apply_default_indent_width(width, cx);
+        }
+        self.save_settings();
         cx.notify();
     }
 

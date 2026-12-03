@@ -103,12 +103,13 @@ impl Workspace {
             let result = read.await;
             _ = this.update_in(cx, |workspace, window, cx| match result {
                 Ok(loaded) => {
+                    let indent_width = workspace.settings.indent_width;
                     let Some(buffer) = workspace.buffer_mut(id) else {
                         return;
                     };
                     buffer.document.set_disk_modified(loaded.modified);
                     buffer.document.set_line_ending(loaded.line_ending);
-                    buffer.detect_indent(&loaded.text, cx);
+                    buffer.detect_indent(&loaded.text, indent_width, cx);
                     let editor = buffer.editor.clone();
                     editor.update(cx, |state, cx| state.set_value(loaded.text, window, cx));
                     workspace.restore_cursor(id, cursor, cx);

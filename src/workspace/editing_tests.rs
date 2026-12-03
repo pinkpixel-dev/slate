@@ -9,6 +9,10 @@ fn editor_text(cx: &mut TestAppContext, workspace: &Entity<Workspace>) -> String
     cx.update(|cx| workspace.read(cx).active_buffer().editor.read(cx).value().to_string())
 }
 
+fn active_indent(cx: &mut TestAppContext, workspace: &Entity<Workspace>) -> Indent {
+    cx.update(|cx| workspace.read(cx).active_buffer().indent)
+}
+
 fn cursor_line(cx: &mut TestAppContext, workspace: &Entity<Workspace>) -> u32 {
     cx.update(|cx| workspace.read(cx).active_buffer().editor.read(cx).cursor_position().line)
 }
@@ -206,6 +210,38 @@ fn indentation_is_detected_and_drives_the_tab_key(cx: &mut TestAppContext) {
     });
     press(cx, handle, "tab");
     assert!(editor_text(cx, &workspace).starts_with("\t  fn a()"));
+}
+
+#[gpui_kit::test]
+fn tab_width_setting_sets_defaults_without_overriding_files(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx, &test_dir("tab-width"));
+    assert_eq!(active_indent(cx, &workspace), Indent { hard_tabs: false, width: 4 });
+
+    // An empty, unindented tab follows the preference.
+    cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.set_indent_width(2, cx)));
+    assert_eq!(active_indent(cx, &workspace), Indent { hard_tabs: false, width: 2 });
+    press(cx, handle, "tab");
+    assert_eq!(editor_text(cx, &workspace), "  ");
+
+    // A file with its own space indentation keeps that width.
+    let dir = test_dir("tab-width-detected");
+    let spaces = dir.join("spaces.rs");
+    let tabs = dir.join("tabs.rs");
+    std::fs::write(&spaces, "fn a() {\n    b();\n}\n").unwrap();
+    std::fs::write(&tabs, "fn b() {\n\tc();\n}\n").unwrap();
+    let (handle, workspace) = open_workspace(cx, &dir);
+    open_file(cx, handle, &workspace, &spaces);
+    assert_eq!(active_indent(cx, &workspace), Indent { hard_tabs: false, width: 4 });
+    cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.set_indent_width(2, cx)));
+    assert_eq!(
+        active_indent(cx, &workspace),
+        Indent { hard_tabs: false, width: 4 },
+        "a detected width is the file's, not the preference"
+    );
+
+    // Hard tabs don't carry a width, so they use the preference.
+    open_file(cx, handle, &workspace, &tabs);
+    assert_eq!(active_indent(cx, &workspace), Indent { hard_tabs: true, width: 2 });
 }
 
 /// Lets Kit's inline completion debounce run and the suggestion land.

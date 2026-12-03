@@ -99,12 +99,13 @@ impl Workspace {
         document.set_disk_modified(modified);
         document.set_line_ending(line_ending);
 
+        let indent_width = self.settings.indent_width;
         if self.active_buffer().is_pristine(cx) {
             let language = document.language().id;
             let buffer = &mut self.buffers[self.active];
             buffer.document = document;
             buffer.color = color;
-            buffer.detect_indent(&text, cx);
+            buffer.detect_indent(&text, indent_width, cx);
             buffer.editor.update(cx, |state, cx| {
                 state.set_highlighter(language, cx);
                 state.set_value(text, window, cx);

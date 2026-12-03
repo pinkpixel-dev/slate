@@ -37,7 +37,12 @@ impl Workspace {
                     );
                 }
                 menu = menu.separator();
-                for width in WIDTHS {
+                let mut widths = WIDTHS.to_vec();
+                if !widths.contains(&indent.width) {
+                    widths.push(indent.width);
+                    widths.sort_unstable();
+                }
+                for width in widths {
                     let pick = this.clone();
                     let choice = Indent { width, ..indent };
                     menu = menu.item(

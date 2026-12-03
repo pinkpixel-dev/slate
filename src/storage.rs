@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
 use crate::tab_color::TabColor;
+use crate::text_format::DEFAULT_INDENT_WIDTH;
 
 const RECENT_LIMIT: usize = 10;
 
@@ -19,6 +20,9 @@ pub struct Settings {
     pub show_hidden_files: bool,
     /// Soft-wrap long lines in every editor.
     pub word_wrap: bool,
+    /// Spaces per indentation level and how wide a tab is drawn, for tabs
+    /// whose file doesn't show its own indentation.
+    pub indent_width: usize,
     /// Reopen the last tabs (unsaved edits included) and folder when launched without arguments.
     pub restore_session: bool,
     /// Show the minimap along the editor's right edge (hidden while word wrap is on).
@@ -50,6 +54,7 @@ impl Default for Settings {
             tab_color_mode: TabColorMode::default(),
             show_hidden_files: false,
             word_wrap: false,
+            indent_width: DEFAULT_INDENT_WIDTH,
             restore_session: true,
             show_minimap: true,
             color_swatches: true,
@@ -300,6 +305,7 @@ mod tests {
         write_atomic(&storage.settings_path(), r#"{"something_new": 1}"#).unwrap();
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Theme);
         assert!(storage.load_settings().restore_session, "session restore is on unless turned off");
+        assert_eq!(storage.load_settings().indent_width, DEFAULT_INDENT_WIDTH);
 
         write_atomic(&storage.settings_path(), r#"{"tab_color_mode": "language"}"#).unwrap();
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Language);
@@ -315,6 +321,7 @@ mod tests {
             theme: Some("Gruvbox Dark".into()),
             editor_font: Some("JetBrains Mono".into()),
             editor_font_size: Some(15.0),
+            indent_width: 2,
             ..Settings::default()
         };
         write_atomic(&storage.settings_path(), &to_json(&settings)).unwrap();

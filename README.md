@@ -25,7 +25,7 @@
 - Slate notices when an open file changes on disk. Tabs without edits just reload. If you have unsaved edits, a bar asks whether to reload or keep yours. Compare on that bar (or Compare with Disk in the palette) opens a read-only tab showing exactly what's different. A deleted file stays open, marked unsaved, so saving puts it back
 - A dot by the file name when you have unsaved edits. Closing an unsaved tab asks Save / Don't Save / Cancel, and so does quitting when session restore is off or you opened Slate with files
 - Word wrap (`Alt+Z`) and Show Whitespace toggles in the status bar, next to the cursor position, a count of what's selected, and the language. Markdown and plain text tabs get a word count there too
-- Slate guesses each file's indentation (tabs or spaces, and how wide) and line endings when it opens. Both show in the status bar, and clicking them lets you switch. A CRLF file stays CRLF when you save, unless you change it there
+- Slate guesses each file's indentation (tabs or spaces, and how wide) and line endings when it opens. When a file doesn't show its own indentation, Slate uses the Tab width from Settings. Both show in the status bar, and clicking them lets you switch. A CRLF file stays CRLF when you save, unless you change it there
 - One Slate at a time: running `slate notes.txt` while Slate is already open adds a tab to that window instead of starting a second copy. Launched from an app launcher or file manager, it brings that window to the front too
 - 39 built-in themes, including Slate Dark (charcoal surfaces with a muted cyan-blue accent), Slate Blue (blue-gray slate with blue, cyan, and purple syntax), Neon (dark charcoal with bright neon syntax colors), Catppuccin, Gruvbox, Tokyo Night, and Solarized. Switch from the palette button in the title bar
 - A minimap (`Ctrl+Shift+M`) with syntax colors along the right edge. Click or drag it to move around. It hides while word wrap is on
@@ -33,7 +33,7 @@
 - Color swatches: a small square after any line with a hex, `rgb()`, or `hsl()` color in it. Click it (or run Edit Color from the palette with your cursor on the value) to pick a new color, and Slate rewrites the value in the same format
 - Word completion: as you type, the rest of a word from the same file (or another open tab) shows up in gray, and Tab accepts it
 - A command palette (`Ctrl+Shift+P`) for running any command by name, with its shortcut shown next to it
-- A settings panel (`Ctrl+,`) for the theme, interface and editor fonts, font sizes, word wrap, the minimap, color swatches, word completion, trimming whitespace on save, session restore, tab color mode, and hidden files
+- A settings panel (`Ctrl+,`) for the theme, interface and editor fonts, font sizes, tab width, word wrap, the minimap, color swatches, word completion, trimming whitespace on save, session restore, tab color mode, and hidden files
 
 Slate only opens UTF-8 text. Binary files and other encodings get an error message instead of loading as garbled text, so saving can't quietly damage them.
 

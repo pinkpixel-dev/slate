@@ -295,6 +295,7 @@ impl Workspace {
             id,
             document,
             text,
+            self.settings.indent_width,
             self.show_whitespace,
             self.settings.word_wrap,
             window,

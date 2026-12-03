@@ -77,7 +77,8 @@ fn sort_lines_runs_on_the_whole_file_as_one_undo_step(cx: &mut TestAppContext) {
 fn the_sidebar_comes_back_at_its_dragged_width(cx: &mut TestAppContext) {
     let dir = test_dir("sidebar-width");
     let (handle, workspace) = open_workspace(cx, &dir);
-    press(cx, handle, "ctrl-b");
+    cx.update_window(handle, |_, window, cx| window.dispatch_action(Box::new(super::ToggleSidebar), cx)).unwrap();
+    cx.run_until_parked();
     cx.update_window(handle, |_, window, cx| {
         window.refresh();
         workspace.update(cx, |workspace, cx| {
@@ -91,7 +92,7 @@ fn the_sidebar_comes_back_at_its_dragged_width(cx: &mut TestAppContext) {
 
     // A fresh window starts the sidebar at the saved width.
     let (handle, workspace) = open_workspace(cx, &dir);
-    press(cx, handle, "ctrl-b");
+    cx.update_window(handle, |_, window, cx| window.dispatch_action(Box::new(super::ToggleSidebar), cx)).unwrap();
     cx.run_until_parked();
     let width = cx.update(|cx| workspace.read(cx).body_layout.read(cx).sizes().first().copied());
     assert_eq!(width, Some(px(300.)));

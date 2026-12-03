@@ -262,12 +262,12 @@ fn opening_a_folder_shows_it_in_the_sidebar_without_hidden_files(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
-fn ctrl_b_opens_the_active_files_folder(cx: &mut TestAppContext) {
-    let dir = folder_fixture("ctrl-b");
+fn toggle_sidebar_opens_the_active_files_folder(cx: &mut TestAppContext) {
+    let dir = folder_fixture("toggle-sidebar");
     let (handle, workspace) = open_workspace(cx, &dir);
     open_file(cx, handle, &workspace, &dir.join("project/README.md"));
 
-    press(cx, handle, "ctrl-b");
+    cx.update_window(handle, |_, window, cx| window.dispatch_action(Box::new(super::ToggleSidebar), cx)).unwrap();
     cx.run_until_parked();
 
     cx.update(|cx| {
@@ -277,7 +277,8 @@ fn ctrl_b_opens_the_active_files_folder(cx: &mut TestAppContext) {
     });
     assert_eq!(sidebar_labels(cx, &workspace), ["src", "README.md"]);
 
-    press(cx, handle, "ctrl-b");
+    cx.update_window(handle, |_, window, cx| window.dispatch_action(Box::new(super::ToggleSidebar), cx)).unwrap();
+    cx.run_until_parked();
     cx.update(|cx| assert!(!workspace.read(cx).sidebar_open));
 }
 

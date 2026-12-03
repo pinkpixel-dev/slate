@@ -133,7 +133,7 @@ impl Workspace {
             return;
         };
         let text = editor.read(cx).text();
-        if text.len() < value.range.end || text.slice(value.range.clone()).to_string() != original {
+        if text.len() < value.range.end || text.slice(value.range.clone()) != original {
             return;
         }
         let rgb = color.to_rgb();
@@ -167,7 +167,7 @@ impl Workspace {
             // tells whether a dialog or menu is covering the editor.
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, cx| {
-                let swatches = layout_swatches(&state.read(cx), &colors, bounds);
+                let swatches = layout_swatches(state.read(cx), &colors, bounds);
                 if swatches.is_empty() {
                     return;
                 }

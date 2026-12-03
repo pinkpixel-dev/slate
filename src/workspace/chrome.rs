@@ -14,7 +14,7 @@ use gpui_kit::*;
 use super::{
     CloseTab, DuplicateLine, FindInFiles, FindNext, FindPrevious, GoToLine, JoinLines, KEY_CONTEXT, MoveLineDown,
     MoveLineUp, NewFile, NextTab, Open, OpenFolder, OpenSettings, PreviousTab, QuickOpen, Quit, ReopenClosedTab, Save,
-    SaveAs, ToggleCommandPalette, ToggleComment, ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace,
+    SaveAs, ToggleCommandPalette, ToggleComment, ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace, Build,
     ToggleWordWrap, Workspace,
 };
 use crate::storage::MenuStyle;
@@ -135,13 +135,19 @@ impl Workspace {
             .child(self.render_text_menu("Preferences", "preferences-menu", preferences_menu, cx))
             .when_some(folder, |this, folder| {
                 this.child(
-                    div()
-                        .ml_3()
+                    h_flex()
+                        .ml_4()
                         .min_w_0()
-                        .truncate()
-                        .text_sm()
+                        .gap_1()
+                        .items_center()
+                        .px_2()
+                        .py_0p5()
+                        .rounded(px(4.))
+                        .bg(cx.theme().muted.opacity(0.35))
+                        .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child(folder),
+                        .child(Icon::new(CatalogIcon::Folder).xsmall())
+                        .child(div().min_w_0().truncate().child(folder)),
                 )
             })
     }
@@ -150,14 +156,15 @@ impl Workspace {
         &self,
         label: &str,
         id: impl Into<ElementId>,
-        build: fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu,
-        _cx: &mut Context<Self>,
+        build: fn(PopupMenu, &mut Window, &mut Context<PopupMenu>, &FocusHandle) -> PopupMenu,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let editor_focus = self.active_buffer().editor.read(cx).focus_handle(cx);
         Button::new(id)
             .ghost()
             .small()
             .label(label.to_string())
-            .dropdown_menu(move |menu, window, cx| build(menu, window, cx))
+            .dropdown_menu(move |menu, window, cx| build(menu, window, cx, &editor_focus))
     }
 
     fn render_recent_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -302,7 +309,16 @@ fn action_item<A: Action>(menu: PopupMenu, label: &str, action: A) -> PopupMenu 
     }))
 }
 
-fn file_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn editor_action_item<A: Action>(menu: PopupMenu, label: &str, action: A, focus: &FocusHandle) -> PopupMenu {
+    let focus = focus.clone();
+    menu.item(PopupMenuItem::new(label).on_click(move |_, window, cx| {
+        // Restore editor focus so text-edit actions hit the editor, not the menu button.
+        window.focus(&focus, cx);
+        window.dispatch_action(action.boxed_clone(), cx);
+    }))
+}
+
+fn file_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, _focus: &FocusHandle) -> PopupMenu {
     menu = action_item(menu, "New File", NewFile);
     menu = action_item(menu, "Open File...", Open);
     menu = action_item(menu, "Open Folder...", OpenFolder);
@@ -316,31 +332,31 @@ fn file_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupM
     action_item(menu, "Quit", Quit)
 }
 
-fn edit_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn edit_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, focus: &FocusHandle) -> PopupMenu {
     use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-    menu = action_item(menu, "Undo", Undo);
-    menu = action_item(menu, "Redo", Redo);
+    menu = editor_action_item(menu, "Undo", Undo, focus);
+    menu = editor_action_item(menu, "Redo", Redo, focus);
     menu = menu.separator();
-    menu = action_item(menu, "Cut", Cut);
-    menu = action_item(menu, "Copy", Copy);
-    menu = action_item(menu, "Paste", Paste);
+    menu = editor_action_item(menu, "Cut", Cut, focus);
+    menu = editor_action_item(menu, "Copy", Copy, focus);
+    menu = editor_action_item(menu, "Paste", Paste, focus);
     menu = menu.separator();
-    action_item(menu, "Select All", SelectAll)
+    editor_action_item(menu, "Select All", SelectAll, focus)
 }
 
-fn selection_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn selection_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, focus: &FocusHandle) -> PopupMenu {
     use gpui_kit::component::input::SelectAll;
-    menu = action_item(menu, "Select All", SelectAll);
+    menu = editor_action_item(menu, "Select All", SelectAll, focus);
     menu = menu.separator();
-    menu = action_item(menu, "Duplicate Line", DuplicateLine);
-    menu = action_item(menu, "Move Line Up", MoveLineUp);
-    menu = action_item(menu, "Move Line Down", MoveLineDown);
+    menu = editor_action_item(menu, "Duplicate Line", DuplicateLine, focus);
+    menu = editor_action_item(menu, "Move Line Up", MoveLineUp, focus);
+    menu = editor_action_item(menu, "Move Line Down", MoveLineDown, focus);
     menu = menu.separator();
-    menu = action_item(menu, "Toggle Comment", ToggleComment);
-    action_item(menu, "Join Lines", JoinLines)
+    menu = editor_action_item(menu, "Toggle Comment", ToggleComment, focus);
+    editor_action_item(menu, "Join Lines", JoinLines, focus)
 }
 
-fn find_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn find_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, _focus: &FocusHandle) -> PopupMenu {
     use gpui_kit::component::input::{Replace, Search};
     menu = action_item(menu, "Find...", Search);
     menu = action_item(menu, "Find Next", FindNext);
@@ -351,9 +367,10 @@ fn find_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupM
     action_item(menu, "Find in Files...", FindInFiles)
 }
 
-fn view_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn view_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, _focus: &FocusHandle) -> PopupMenu {
     menu = action_item(menu, "Command Palette...", ToggleCommandPalette);
     menu = menu.separator();
+    menu = action_item(menu, "Build", Build);
     menu = action_item(menu, "Toggle Sidebar", ToggleSidebar);
     menu = action_item(menu, "Toggle Minimap", ToggleMinimap);
     menu = action_item(menu, "Toggle Word Wrap", ToggleWordWrap);
@@ -364,7 +381,7 @@ fn view_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupM
     action_item(menu, "Previous Tab", PreviousTab)
 }
 
-fn goto_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn goto_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, _focus: &FocusHandle) -> PopupMenu {
     menu = action_item(menu, "Quick Open...", QuickOpen);
     menu = action_item(menu, "Go to Line...", GoToLine);
     menu = menu.separator();
@@ -373,7 +390,7 @@ fn goto_menu(mut menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupM
     action_item(menu, "Reopen Closed Tab", ReopenClosedTab)
 }
 
-fn preferences_menu(menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>) -> PopupMenu {
+fn preferences_menu(menu: PopupMenu, _window: &mut Window, _cx: &mut Context<PopupMenu>, _focus: &FocusHandle) -> PopupMenu {
     action_item(menu, "Settings...", OpenSettings)
 }
 /// "12 selected", or "40 selected, 3 lines" when the selection spans lines.
@@ -397,14 +414,9 @@ fn word_label(words: usize) -> String {
     }
 }
 
-/// A folder path for display, with the home directory shortened to `~`.
+/// A folder path for display as a full absolute path.
 pub(super) fn display_dir(dir: &Path) -> String {
-    let home = crate::home_dir();
-    match home.as_deref().and_then(|home| dir.strip_prefix(home).ok()) {
-        Some(rest) if rest.as_os_str().is_empty() => "~".into(),
-        Some(rest) => format!("~/{}", rest.display()),
-        None => dir.display().to_string(),
-    }
+    dir.display().to_string()
 }
 
 #[cfg(test)]

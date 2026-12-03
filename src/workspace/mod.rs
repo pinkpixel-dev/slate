@@ -52,11 +52,13 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::command::CommandState;
-use gpui_kit::component::input::{Editor, InputState, Position};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::scroll::ScrollableElement;
+use gpui_kit::component::input::{Editor, Input, InputState, Position};
 use gpui_kit::component::resizable::ResizableState;
-use gpui_kit::component::v_flex;
 use gpui_kit::*;
 
 use crate::document::Document;
@@ -96,6 +98,7 @@ actions!(
         OpenSettings,
         FindNext,
         FindPrevious,
+        Build,
     ]
 );
 
@@ -119,7 +122,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-pageup", PreviousTab, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-q", Quit, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-z", ToggleWordWrap, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-b", ToggleSidebar, Some(KEY_CONTEXT)),
+        KeyBinding::new("ctrl-b", Build, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-shift-o", OpenFolder, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-,", OpenSettings, Some(KEY_CONTEXT)),
     ]);
@@ -138,6 +141,22 @@ pub fn init(cx: &mut App) {
 enum PendingAction {
     CloseBuffer(BufferId),
     CloseWindow,
+}
+
+enum BuildEvent {
+    Output(String),
+    Exit(Option<i32>),
+}
+
+pub(super) struct BuildOutput {
+    label: String,
+    command: String,
+    #[allow(dead_code)]
+    cwd: PathBuf,
+    running: bool,
+    exit_code: Option<i32>,
+    output: String,
+    stdin: Option<std::sync::Arc<std::sync::Mutex<std::process::ChildStdin>>>,
 }
 
 /// The editor window: title bar, tab strip, the active buffer's editor, and status bar.
@@ -160,6 +179,8 @@ pub struct Workspace {
     body_layout: Entity<ResizableState>,
     font_pickers: Option<FontPickers>,
     find: FindBar,
+    build_output: Option<BuildOutput>,
+    build_input: Entity<InputState>,
     palette: Entity<CommandState>,
     go_to_line: Entity<InputState>,
     quick_open: QuickOpenState,
@@ -203,6 +224,13 @@ impl Workspace {
         subscriptions.extend(find_subscriptions);
         let go_to_line = go_to_line::new_input(window, cx);
 
+        let build_input = cx.new(|cx| InputState::new(window, cx).placeholder("Input to program (Enter to send)"));
+        subscriptions.push(cx.subscribe_in(&build_input, window, |this, _, event: &gpui_kit::component::input::InputEvent, window, cx| {
+            if let gpui_kit::component::input::InputEvent::PressEnter { .. } = event {
+                this.send_build_input(window, cx);
+            }
+        }));
+
         let mut workspace = Self {
             focus_handle: cx.focus_handle(),
             window: window.window_handle(),
@@ -220,6 +248,8 @@ impl Workspace {
             body_layout,
             font_pickers: None,
             find,
+            build_output: None,
+            build_input,
             palette: cx.new(|cx| CommandState::new(window, cx)),
             go_to_line,
             quick_open: QuickOpenState::new(window, cx),
@@ -397,9 +427,303 @@ impl Workspace {
     fn quit(&mut self, _: &Quit, window: &mut Window, cx: &mut Context<Self>) {
         self.close_window(window, cx);
     }
+
+    fn build(&mut self, _: &Build, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::notification::Notification;
+        let active_path = self.active_buffer().document.path().map(|p| p.to_path_buf());
+        let root = self.sidebar.read(cx).root().map(|p| p.to_path_buf());
+        let cwd = root
+            .clone()
+            .or_else(|| active_path.as_ref().and_then(|p| p.parent().map(|d| d.to_path_buf())))
+            .or_else(|| std::env::current_dir().ok());
+        let Some(cwd) = cwd else {
+            window.push_notification(Notification::warning("Build: couldn't determine working directory"), cx);
+            return;
+        };
+
+        let ext = active_path
+            .as_ref()
+            .and_then(|p| p.extension().and_then(|e| e.to_str()));
+        let single_file_rs = active_path
+            .as_ref()
+            .filter(|_| ext == Some("rs"))
+            .filter(|_| root.is_none() && !cwd.join("Cargo.toml").is_file());
+        let single_file_py = active_path
+            .as_ref()
+            .filter(|_| ext == Some("py"));
+        let (cmd, label) = if let Some(path) = single_file_rs {
+            let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("main.rs");
+            let out = path.file_stem().and_then(|n| n.to_str()).unwrap_or("a.out");
+            // Build the standalone file in its own directory, without assuming a Cargo project.
+            (format!("rustc {file:?} -o {out:?}"), "rustc")
+        } else if cwd.join("Cargo.toml").is_file() {
+            ("cargo build".to_string(), "Cargo build")
+        } else if cwd.join("package.json").is_file() {
+            ("npm run build --if-present".to_string(), "npm build")
+        } else if cwd.join("Makefile").is_file() || cwd.join("makefile").is_file() {
+            ("make".to_string(), "make")
+        } else if let Some(path) = single_file_py {
+            let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("script.py");
+            (format!("python3 {file:?}"), "Python")
+        } else if let Some(path) = active_path.as_ref() {
+            match path.extension().and_then(|e| e.to_str()) {
+                Some("rs") => ("cargo build".to_string(), "Cargo build"),
+                Some("py") => {
+                    let file = path.file_name().and_then(|n| n.to_str()).unwrap_or("script.py");
+                    (format!("python3 {file:?}"), "Python")
+                }
+                _ => {
+                    window.push_notification(Notification::info("Build: no build command detected for this project/file"), cx);
+                    return;
+                }
+            }
+        } else {
+            window.push_notification(Notification::info("Build: no build command detected"), cx);
+            return;
+        };
+
+        use std::io::Read;
+        use std::process::{Command, Stdio};
+        use std::sync::{Arc, Mutex};
+
+        let mut child = match Command::new("sh")
+            .arg("-lc")
+            .arg(&cmd)
+            .current_dir(&cwd)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(err) => {
+                window.push_notification(Notification::error(format!("{label} failed to start: {err}")), cx);
+                return;
+            }
+        };
+
+        let stdin = child.stdin.take().map(|s| Arc::new(Mutex::new(s)));
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        self.build_output = Some(BuildOutput {
+            label: label.to_string(),
+            command: cmd.clone(),
+            cwd: cwd.clone(),
+            running: true,
+            exit_code: None,
+            output: String::new(),
+            stdin: stdin.clone(),
+        });
+        self.build_input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+        });
+        cx.notify();
+        window.push_notification(Notification::info(format!("{label}: running in {}", cwd.display())), cx);
+
+        let (tx, rx) = futures::channel::mpsc::unbounded::<BuildEvent>();
+        if let Some(mut out) = stdout {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                loop {
+                    match out.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => { let _ = tx.unbounded_send(BuildEvent::Output(String::from_utf8_lossy(&buf[..n]).into_owned())); }
+                        Err(_) => break,
+                    }
+                }
+            });
+        }
+        if let Some(mut err) = stderr {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut buf = [0u8; 4096];
+                loop {
+                    match err.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => { let _ = tx.unbounded_send(BuildEvent::Output(String::from_utf8_lossy(&buf[..n]).into_owned())); }
+                        Err(_) => break,
+                    }
+                }
+            });
+        }
+        {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let status = child.wait();
+                let _ = tx.unbounded_send(BuildEvent::Exit(status.ok().and_then(|s| s.code())));
+            });
+        }
+        drop(tx);
+
+        let label_owned = label.to_string();
+        let cmd_for_check = cmd.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            use futures::StreamExt as _;
+            let mut rx = rx;
+            while let Some(event) = rx.next().await {
+                let update = this.update_in(cx, |workspace, window, cx| {
+                    let Some(build) = workspace.build_output.as_mut() else { return; };
+                    if build.command != cmd_for_check { return; }
+                    match event {
+                        BuildEvent::Output(chunk) => {
+                            build.output.push_str(&chunk);
+                            // keep output bounded
+                            const MAX: usize = 200_000;
+                            if build.output.len() > MAX {
+                                let start = build.output.len() - MAX;
+                                build.output = build.output[start..].to_string();
+                            }
+                        }
+                        BuildEvent::Exit(code) => {
+                            build.running = false;
+                            build.exit_code = code;
+                            build.stdin = None;
+                            if build.output.trim().is_empty() {
+                                build.output = "(no output)".to_string();
+                            }
+                            let ok = code == Some(0);
+                            if ok {
+                                window.push_notification(Notification::success(format!("{label_owned} succeeded")), cx);
+                            } else {
+                                let code_s = code.map(|c| c.to_string()).unwrap_or_else(|| "signal".to_string());
+                                window.push_notification(Notification::error(format!("{label_owned} failed (exit {code_s})")), cx);
+                            }
+                        }
+                    }
+                    cx.notify();
+                });
+                if update.is_err() { break; }
+            }
+        })
+        .detach();
+    }
 }
 
+
+
 impl Workspace {
+
+    fn send_build_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use std::io::Write as IoWrite;
+        let Some(build) = self.build_output.as_mut() else { return; };
+        let Some(stdin) = build.stdin.clone() else { return; };
+        let text = self.build_input.read(cx).value().to_string();
+        if text.is_empty() { return; }
+        let mut payload = text.clone();
+        payload.push('\n');
+        let write_res = {
+            let mut guard = match stdin.lock() {
+                Ok(g) => g,
+                Err(_) => return,
+            };
+            guard.write_all(payload.as_bytes()).and_then(|_| guard.flush())
+        };
+        match write_res {
+            Ok(()) => {
+                build.output.push_str(&text);
+                build.output.push('\n');
+                self.build_input.update(cx, |input, cx| input.set_value("", window, cx));
+                cx.notify();
+            }
+            Err(err) => {
+                build.output.push_str(&format!("\n[stdin error: {err}]\n"));
+                cx.notify();
+            }
+        }
+    }
+
+    fn render_build_output(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let build = self.build_output.as_ref()?;
+        let theme = cx.theme();
+        let status = if build.running {
+            "running...".to_string()
+        } else if let Some(code) = build.exit_code {
+            if code == 0 { "ok".to_string() } else { format!("exit {code}") }
+        } else {
+            "failed".to_string()
+        };
+        let header = format!("{} — {} ({})", build.label, build.command, status);
+        let max_lines = 200;
+        let mut lines: Vec<&str> = build.output.lines().collect();
+        let truncated = lines.len() > max_lines;
+        if truncated {
+            let start = lines.len() - max_lines;
+            lines = lines[start..].to_vec();
+        }
+        let body = if truncated {
+            format!("...\n{}", lines.join("\n"))
+        } else {
+            lines.join("\n")
+        };
+
+        let input = self.build_input.clone();
+        let can_send = build.running && build.stdin.is_some();
+        Some(
+            v_flex()
+                .w_full()
+                .h(px(260.))
+                .border_t_1()
+                .border_color(theme.border)
+                .bg(theme.title_bar)
+                .child(
+                    h_flex()
+                        .w_full()
+                        .px_3()
+                        .py_1()
+                        .gap_2()
+                        .items_center()
+                        .child(div().flex_1().min_w_0().truncate().text_xs().text_color(theme.muted_foreground).child(header))
+                        .child(
+                            Button::new("close-build-output")
+                                .ghost()
+                                .xsmall()
+                                .icon(Icon::new(IconName::Close))
+                                .tooltip("Close Build Output")
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    // Close panel; running process keeps going until exit.
+                                    this.build_output = None;
+                                    cx.notify();
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("build-output-scroll")
+                        .flex_1()
+                        .min_h_0()
+                        .w_full()
+                        .overflow_y_scrollbar()
+                        .px_3()
+                        .py_1()
+                        .text_xs()
+                        .font_family("monospace")
+                        .text_color(theme.foreground)
+                        .child(body),
+                )
+                .child(
+                    h_flex()
+                        .w_full()
+                        .px_3()
+                        .py_1()
+                        .gap_2()
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .child(div().flex_1().min_w_0().child(Input::new(&input).small().disabled(!can_send)))
+                        .child(
+                            Button::new("build-send")
+                                .ghost()
+                                .xsmall()
+                                .label("Send")
+                                .disabled(!can_send)
+                                .on_click(cx.listener(|this, _, window, cx| this.send_build_input(window, cx))),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// The tab strip and the active editor.
     fn render_editor_column(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let editor = Editor::new(&self.active_buffer().editor)
@@ -417,6 +741,7 @@ impl Workspace {
             .children(self.render_disk_bar(cx))
             .children(self.render_find_bar(cx))
             .child(div().flex_1().min_h_0().child(self.render_with_preview(editor, cx)))
+            .children(self.render_build_output(cx))
             .into_any_element()
     }
 }
@@ -444,6 +769,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::toggle_whitespace))
             .on_action(cx.listener(Self::toggle_word_wrap))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::build))
             .on_action(cx.listener(Self::open_folder))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::find))

@@ -19,7 +19,7 @@ use super::quick_open::QuickOpen;
 use super::tab_menu::{CopyPath, RevealInFileManager};
 use super::{
     CloseTab, ReopenClosedTab, FindNext, FindPrevious, KEY_CONTEXT, NewFile, NextTab, Open, OpenFolder, OpenSettings, PreviousTab,
-    Quit, Save, SaveAs, ToggleSidebar, ToggleWhitespace, ToggleWordWrap, Workspace,
+    Quit, Save, SaveAs, ToggleSidebar, ToggleWhitespace, ToggleWordWrap, Workspace, Build,
 };
 
 actions!(slate, [ToggleCommandPalette]);
@@ -117,6 +117,7 @@ static GROUPS: &[(&str, &[PaletteCommand])] = &[
     (
         "View",
         &[
+            command("Build", || Box::new(Build)).keywords(&["compile", "run build", "cargo", "make", "npm"]),
             toggle("Toggle Sidebar", || Box::new(ToggleSidebar), |ws| ws.sidebar_open)
                 .keywords(&["files", "tree", "explorer"]),
             toggle("Toggle Word Wrap", || Box::new(ToggleWordWrap), |ws| ws.settings.word_wrap),

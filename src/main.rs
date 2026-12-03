@@ -32,7 +32,7 @@ use crate::storage::Storage;
 use crate::workspace::{
     CloseTab, FindInFiles, FindNext, FindPrevious, GoToLine, NewFile, NextTab, Open, OpenFolder,
     OpenSettings, PreviousTab, QuickOpen, Quit, ReopenClosedTab, Save, SaveAs, ToggleCommandPalette,
-    ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace, ToggleWordWrap, Workspace,
+    ToggleMinimap, TogglePreview, ToggleSidebar, ToggleWhitespace, ToggleWordWrap, Workspace, Build,
     DuplicateLine, JoinLines, MoveLineDown, MoveLineUp, ToggleComment,
 };
 
@@ -306,6 +306,7 @@ fn build_menus() -> Vec<Menu> {
         Menu::new("View").items([
             MenuItem::action("Command Palette...", ToggleCommandPalette),
             MenuItem::separator(),
+            MenuItem::action("Build", Build),
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
             MenuItem::action("Toggle Minimap", ToggleMinimap),
             MenuItem::action("Toggle Word Wrap", ToggleWordWrap),

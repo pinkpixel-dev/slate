@@ -119,6 +119,10 @@ impl Workspace {
 
         let id = self.active_buffer().id;
         self.remember_file(id);
+        // Single-file opens shouldn't force a project sidebar; folder opens show it.
+        if self.sidebar.read(cx).root().is_none() {
+            self.sidebar_open = false;
+        }
         self.finish_pending_jump(id, window, cx);
     }
 

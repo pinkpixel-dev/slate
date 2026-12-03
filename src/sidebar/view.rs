@@ -195,6 +195,16 @@ impl Sidebar {
                 Some(RowKind::File(_)) => (Some(IconName::File), false),
                 _ => (None, true),
             };
+            let git_marker = kind.as_ref().and_then(|kind| match kind {
+                RowKind::File(path) | RowKind::Folder(path) => sidebar.upgrade().and_then(|s| s.read(cx).git_marker(path)),
+                RowKind::Placeholder => None,
+            });
+            let marker_color = git_marker.map(|m| match m {
+                super::git::GitMarker::Modified | super::git::GitMarker::Renamed => theme.warning,
+                super::git::GitMarker::Added | super::git::GitMarker::Untracked => theme.success,
+                super::git::GitMarker::Deleted | super::git::GitMarker::Conflict => theme.danger,
+                super::git::GitMarker::Ignored => theme.muted_foreground,
+            });
 
             let content = h_flex()
                 .id(ElementId::Name(id.clone()))
@@ -209,7 +219,22 @@ impl Sidebar {
                         .small()
                         .text_color(theme.muted_foreground)
                 }))
-                .child(div().truncate().child(entry.item().label.clone()));
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when_some(marker_color, |this, color| this.text_color(color))
+                        .child(entry.item().label.clone()),
+                )
+                .children(git_marker.map(|m| {
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(marker_color.unwrap_or(theme.muted_foreground))
+                        .child(m.label())
+                }));
             // Folders get "Open as Root" on right-click.
             let content = match &kind {
                 Some(RowKind::Folder(dir)) => {

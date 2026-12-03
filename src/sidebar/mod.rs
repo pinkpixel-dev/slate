@@ -1,4 +1,5 @@
 mod breadcrumb;
+mod git;
 mod view;
 mod watcher;
 
@@ -9,6 +10,7 @@ use gpui_kit::component::tree::{TreeEvent, TreeState};
 use gpui_kit::*;
 
 use crate::file_tree::{self, FileTree, RowKind};
+use git::GitMarker;
 use watcher::DirWatcher;
 
 actions!(sidebar, [OpenSelected]);
@@ -34,6 +36,7 @@ pub struct Sidebar {
     tree: Option<FileTree>,
     show_hidden: bool,
     watcher: Option<DirWatcher>,
+    git_status: std::collections::HashMap<PathBuf, GitMarker>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -49,6 +52,7 @@ impl Sidebar {
             tree: None,
             show_hidden,
             watcher: None,
+            git_status: std::collections::HashMap::new(),
             _subscriptions: subscriptions,
         }
     }
@@ -63,7 +67,8 @@ impl Sidebar {
             .inspect_err(|err| eprintln!("slate: file watching is off: {err}"))
             .ok();
         self.refresh(cx);
-        self.load_dir(root, cx);
+        self.load_dir(root.clone(), cx);
+        self.reload_git_status(root, cx);
     }
 
     /// Moves the sidebar to `dir`. Going up keeps the folder you came from
@@ -95,6 +100,7 @@ impl Sidebar {
     pub fn close_folder(&mut self, cx: &mut Context<Self>) {
         self.tree = None;
         self.watcher = None;
+        self.git_status.clear();
         self.refresh(cx);
     }
 
@@ -161,6 +167,30 @@ impl Sidebar {
         for dir in dirs {
             self.load_dir(dir, cx);
         }
+        if let Some(root) = self.root().map(Path::to_path_buf) {
+            self.reload_git_status(root, cx);
+        }
+    }
+
+    fn reload_git_status(&mut self, dir: PathBuf, cx: &mut Context<Self>) {
+        let root = self.root().map(Path::to_path_buf);
+        let read = cx.background_spawn(async move { git::status_map(&dir) });
+        cx.spawn(async move |this, cx| {
+            let status = read.await;
+            _ = this.update(cx, |sidebar, cx| {
+                // Ignore stale results if the sidebar root changed.
+                if sidebar.root().map(Path::to_path_buf) != root {
+                    return;
+                }
+                sidebar.git_status = status;
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn git_marker(&self, path: &Path) -> Option<GitMarker> {
+        self.git_status.get(path).copied()
     }
 
     /// Rebuilds the tree rows from the model, keeping the selection.

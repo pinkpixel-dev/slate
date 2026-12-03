@@ -10,7 +10,7 @@ use gpui_kit::component::tree::{TreeEvent, TreeState};
 use gpui_kit::*;
 
 use crate::file_tree::{self, FileTree, RowKind};
-use git::GitMarker;
+use git::GitChange;
 use watcher::DirWatcher;
 
 actions!(sidebar, [OpenSelected]);
@@ -36,7 +36,7 @@ pub struct Sidebar {
     tree: Option<FileTree>,
     show_hidden: bool,
     watcher: Option<DirWatcher>,
-    git_status: std::collections::HashMap<PathBuf, GitMarker>,
+    git_status: std::collections::HashMap<PathBuf, GitChange>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -189,7 +189,7 @@ impl Sidebar {
         .detach();
     }
 
-    pub(crate) fn git_marker(&self, path: &Path) -> Option<GitMarker> {
+    pub(crate) fn git_change(&self, path: &Path) -> Option<GitChange> {
         self.git_status.get(path).copied()
     }
 

@@ -352,7 +352,7 @@ fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 4] {
             _ = set_menu.update(cx, |workspace, cx| workspace.set_menu_style(mode, cx));
         },
     )
-    .default_value("icons");
+    .default_value("text");
 
     [
         SettingGroup::new()

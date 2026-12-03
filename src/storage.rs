@@ -10,7 +10,7 @@ use crate::tab_color::TabColor;
 
 const RECENT_LIMIT: usize = 10;
 
-/// User preferences, saved to `~/.config/slate/settings.json`.
+/// User preferences, saved under the platform's config directory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -89,7 +89,7 @@ pub enum MenuStyle {
     /// Text menu bar in the title bar.
     Text,
 }
-/// Things Slate remembers between runs, saved to `~/.local/state/slate/state.json`.
+/// Things Slate remembers between runs, saved under the platform's state directory.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppState {
@@ -122,19 +122,38 @@ pub struct Storage {
 }
 
 impl Storage {
-    /// The XDG locations, e.g. `~/.config/slate` and `~/.local/state/slate`.
+    /// Where settings and state live on disk, following the host platform:
+    /// XDG on Linux and BSD, `Application Support` on macOS, and `AppData` on
+    /// Windows (roaming for settings, local for state).
     pub fn from_env() -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        let xdg = |var: &str, fallback: &str| {
-            std::env::var_os(var)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-                .unwrap_or_else(|| home.join(fallback))
-                .join("slate")
+        #[cfg(target_os = "windows")]
+        let (config, state) = (
+            env_dir("APPDATA")
+                .or_else(|| home_dir().map(|home| home.join("AppData").join("Roaming"))),
+            env_dir("LOCALAPPDATA")
+                .or_else(|| home_dir().map(|home| home.join("AppData").join("Local"))),
+        );
+
+        #[cfg(target_os = "macos")]
+        let (config, state) = {
+            let support = home_dir().map(|home| home.join("Library").join("Application Support"));
+            (support.clone(), support)
         };
+
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        let (config, state) = {
+            let home = home_dir();
+            (
+                env_dir("XDG_CONFIG_HOME")
+                    .or_else(|| home.as_ref().map(|home| home.join(".config"))),
+                env_dir("XDG_STATE_HOME")
+                    .or_else(|| home.as_ref().map(|home| home.join(".local").join("state"))),
+            )
+        };
+
         Self {
-            config_dir: xdg("XDG_CONFIG_HOME", ".config"),
-            state_dir: xdg("XDG_STATE_HOME", ".local/state"),
+            config_dir: app_dir(config),
+            state_dir: app_dir(state),
         }
     }
 
@@ -175,6 +194,44 @@ impl Storage {
 
     pub fn load_state(&self) -> AppState {
         load_json(&self.state_path())
+    }
+}
+
+/// The app's folder under a platform base directory. Falls back to a per-user
+/// temp folder when the platform exposes no base, so Slate never writes into
+/// the current working directory.
+fn app_dir(base: Option<PathBuf>) -> PathBuf {
+    base.unwrap_or_else(std::env::temp_dir).join("slate")
+}
+
+/// An environment variable that holds an absolute directory path.
+fn env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+/// The user's home directory, using the variables the host OS defines.
+fn home_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("USERPROFILE")
+            .or_else(|| {
+                let drive = std::env::var_os("HOMEDRIVE")?;
+                let path = std::env::var_os("HOMEPATH")?;
+                let mut home = PathBuf::from(drive);
+                home.push(path);
+                Some(home.into_os_string())
+            })
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     }
 }
 
@@ -283,5 +340,65 @@ mod tests {
         assert_eq!(state.recent_files.len(), RECENT_LIMIT);
         assert_eq!(state.recent_files[0], Path::new("/tmp/5.txt"));
         assert_eq!(state.recent_files.iter().filter(|p| p.ends_with("5.txt")).count(), 1);
+    }
+
+    #[test]
+    fn storage_paths_are_absolute_and_namespaced() {
+        let storage = Storage::from_env();
+        assert!(storage.settings_path().is_absolute(), "{:?}", storage.settings_path());
+        assert!(storage.state_path().is_absolute(), "{:?}", storage.state_path());
+        assert!(storage.settings_path().ends_with("slate/settings.json"));
+        assert!(storage.state_path().ends_with("slate/state.json"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn storage_uses_windows_appdata() {
+        let storage = Storage::from_env();
+        if let Some(roaming) = env_dir("APPDATA") {
+            assert_eq!(
+                storage.settings_path(),
+                roaming.join("slate").join("settings.json")
+            );
+        }
+        if let Some(local) = env_dir("LOCALAPPDATA") {
+            assert_eq!(storage.state_path(), local.join("slate").join("state.json"));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn storage_uses_application_support() {
+        let storage = Storage::from_env();
+        if let Some(home) = home_dir() {
+            let base = home.join("Library").join("Application Support").join("slate");
+            assert_eq!(storage.settings_path(), base.join("settings.json"));
+            assert_eq!(storage.state_path(), base.join("state.json"));
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[test]
+    fn storage_uses_xdg() {
+        let storage = Storage::from_env();
+        if let Some(config) = env_dir("XDG_CONFIG_HOME") {
+            assert_eq!(
+                storage.settings_path(),
+                config.join("slate").join("settings.json")
+            );
+        } else if let Some(home) = home_dir() {
+            assert_eq!(
+                storage.settings_path(),
+                home.join(".config").join("slate").join("settings.json")
+            );
+        }
+        if let Some(state) = env_dir("XDG_STATE_HOME") {
+            assert_eq!(storage.state_path(), state.join("slate").join("state.json"));
+        } else if let Some(home) = home_dir() {
+            assert_eq!(
+                storage.state_path(),
+                home.join(".local").join("state").join("slate").join("state.json")
+            );
+        }
     }
 }

@@ -60,6 +60,14 @@ impl Workspace {
             .gap_1()
             .items_center()
             .min_w_0()
+            // The title bar marks its whole strip as a window drag area, which
+            // makes Windows treat anything inside it as the caption: a
+            // double-click maximizes the window and presses can start a window
+            // move instead of reaching the button. Occluding the menu removes
+            // its buttons from that drag region, and stopping mouse-down keeps
+            // the title bar's move handler from arming while pressing one.
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 Button::new("toggle-sidebar")
                     .ghost()
@@ -126,6 +134,10 @@ impl Workspace {
             .gap_0()
             .items_center()
             .min_w_0()
+            // See `render_icon_title_left`: keep the menus out of the title
+            // bar's OS drag region so they aren't treated as the caption.
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(self.render_text_menu("File", "file-menu", file_menu, cx))
             .child(self.render_text_menu("Edit", "edit-menu", edit_menu, cx))
             .child(self.render_text_menu("Selection", "selection-menu", selection_menu, cx))

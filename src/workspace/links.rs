@@ -101,7 +101,6 @@ fn file_path(uri: &Uri) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::str::FromStr as _;
 
     use lsp_types::Uri;

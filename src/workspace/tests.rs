@@ -20,6 +20,11 @@ pub(super) fn test_dir(name: &str) -> PathBuf {
 }
 
 pub(super) fn open_workspace(cx: &mut TestAppContext, dir: &Path) -> (AnyWindowHandle, Entity<Workspace>) {
+    // The sidebar runs a real `notify` file watcher. Its events arrive on an OS
+    // thread, which the deterministic test scheduler would flag as
+    // non-deterministic; `allow_parking` is GPUI's escape hatch for real I/O.
+    cx.executor().allow_parking();
+
     let storage = Storage::in_dir(dir);
     cx.update(|cx| {
         gpui_kit::init(cx);

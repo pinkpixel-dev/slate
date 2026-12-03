@@ -208,7 +208,12 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    // Import explicitly: the crate-root `use gpui_kit::*` brings GPUI's `test`
+    // attribute macro into scope under `test-support`, which would shadow `#[test]`.
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    use super::{Command, parse_args};
 
     fn parse(args: &[&str]) -> Result<Command, OsString> {
         parse_args(args.iter().map(OsString::from))

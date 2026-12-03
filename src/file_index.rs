@@ -28,7 +28,7 @@ pub fn list_files(root: &Path, show_hidden: bool) -> Vec<String> {
             if kind.is_dir() {
                 pending.push(path);
             } else {
-                files.push(path.to_string_lossy().into_owned());
+                files.push(path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
                 if files.len() >= MAX_FILES {
                     files.sort_unstable();
                     return files;

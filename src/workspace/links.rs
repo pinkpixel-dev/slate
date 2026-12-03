@@ -110,9 +110,17 @@ mod tests {
 
     #[test]
     fn file_uris_round_trip_odd_names() {
-        let path = PathBuf::from("/tmp/a b/ü#1.txt");
+        // An absolute path on whichever platform runs the test: a Unix-style
+        // `/tmp` path is not a valid file URL on Windows.
+        let path = std::env::temp_dir()
+            .join("slate links")
+            .join("a b")
+            .join("ü#1.txt");
         let uri = file_uri(&path).unwrap();
-        assert!(uri.as_str().starts_with("file:///tmp/a%20b/"));
+        assert!(uri.as_str().starts_with("file:"));
+        // Spaces and `#` must be escaped so they don't split the URL.
+        assert!(uri.as_str().contains("%20"));
+        assert!(uri.as_str().contains("%23"));
         assert_eq!(file_path(&uri), Some(path));
         assert_eq!(file_path(&Uri::from_str("https://pinkpixel.dev").unwrap()), None);
     }

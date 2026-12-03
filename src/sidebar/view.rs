@@ -228,8 +228,8 @@ impl Sidebar {
                         .child(entry.item().label.clone()),
                 )
                 .children(git_change.map(|change| {
-                    if matches!(&kind, Some(RowKind::File(_))) {
-                        if let Some(stat) = change
+                    if matches!(&kind, Some(RowKind::File(_)))
+                        && let Some(stat) = change
                             .stat
                             .filter(|stat| stat.added > 0 || stat.removed > 0)
                         {
@@ -254,7 +254,6 @@ impl Sidebar {
                                 })
                                 .into_any_element();
                         }
-                    }
                     div()
                         .flex_shrink_0()
                         .text_xs()

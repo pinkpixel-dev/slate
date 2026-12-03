@@ -146,12 +146,11 @@ fn numstats(root: &Path) -> HashMap<PathBuf, DiffStat> {
         .args(["diff", "HEAD", "--numstat", "-z"])
         .current_dir(root)
         .output();
-    if let Ok(out) = head {
-        if out.status.success() {
+    if let Ok(out) = head
+        && out.status.success() {
             collect_numstat(&out.stdout, root, &mut stats);
             return stats;
         }
-    }
     for args in [
         &["diff", "--numstat", "-z"][..],
         &["diff", "--cached", "--numstat", "-z"][..],

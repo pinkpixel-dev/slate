@@ -265,8 +265,8 @@ mod imp {
         tx: mpsc::UnboundedSender<Request>,
     ) {
         loop {
-            if pending {
-                if finish_connect(handle, event, &mut overlapped.0).is_err() {
+            if pending
+                && finish_connect(handle, event, &mut overlapped.0).is_err() {
                     match replace_pipe(handle, event, &mut overlapped.0, &socket) {
                         Ok((next, connected)) => {
                             handle = next;
@@ -276,14 +276,12 @@ mod imp {
                     }
                     continue;
                 }
-            }
 
-            if let Ok(message) = read_message(handle, event, &mut overlapped.0) {
-                if tx.unbounded_send(decode(&message)).is_err() {
+            if let Ok(message) = read_message(handle, event, &mut overlapped.0)
+                && tx.unbounded_send(decode(&message)).is_err() {
                     unsafe { DisconnectNamedPipe(handle) };
                     break;
                 }
-            }
 
             unsafe { DisconnectNamedPipe(handle) };
             match begin_connect(handle, event, &mut overlapped.0) {

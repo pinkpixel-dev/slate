@@ -31,7 +31,7 @@ impl Workspace {
             return;
         };
         let text_shared = buffer.editor.read(cx).text();
-        if text_shared.len_bytes() > color_values::MAX_SCAN_BYTES {
+        if text_shared.len() > color_values::MAX_SCAN_BYTES {
             return;
         }
         let text = text_shared.to_string();

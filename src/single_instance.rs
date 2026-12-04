@@ -521,6 +521,20 @@ mod tests {
         let socket = socket("stale");
         drop(std::os::unix::net::UnixListener::bind(&socket).unwrap());
         assert!(socket.exists(), "the dead listener leaves its file behind");
-        assert!(matches!(claim(&socket, &Request::default()).unwrap(), Claim::Primary(_)));
+
+        // Other tests spawn child processes while this listener is open, and a
+        // freshly forked child briefly inherits the fd until exec closes it
+        // (CLOEXEC). The socket can still accept during that window, so give
+        // those copies a moment to go away before relying on it being dead.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            match claim(&socket, &Request::default()).unwrap() {
+                Claim::Primary(_) => break,
+                Claim::Forwarded if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Claim::Forwarded => panic!("the stale socket was never replaced"),
+            }
+        }
     }
 }

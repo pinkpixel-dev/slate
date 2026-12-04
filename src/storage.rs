@@ -89,9 +89,9 @@ pub enum TabColorMode {
 #[serde(rename_all = "lowercase")]
 pub enum MenuStyle {
     /// Icon buttons in the title bar.
-    #[default]
     Icons,
     /// Text menu bar in the title bar.
+    #[default]
     Text,
 }
 /// Things Slate remembers between runs, saved under the platform's state directory.
@@ -306,6 +306,7 @@ mod tests {
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Theme);
         assert!(storage.load_settings().restore_session, "session restore is on unless turned off");
         assert_eq!(storage.load_settings().indent_width, DEFAULT_INDENT_WIDTH);
+        assert_eq!(storage.load_settings().menu_style, MenuStyle::Text);
 
         write_atomic(&storage.settings_path(), r#"{"tab_color_mode": "language"}"#).unwrap();
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Language);

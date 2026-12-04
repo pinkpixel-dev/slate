@@ -377,7 +377,7 @@ fn with_a_font_list_open_the_first_x_click_closes_the_list(cx: &mut TestAppConte
         cx.run_until_parked();
     };
 
-    click(cx, handle, "settings");
+    press(cx, handle, "ctrl-,");
     settle(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let picker = workspace.read(cx).font_pickers.as_ref().unwrap().editor.clone();

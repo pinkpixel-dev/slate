@@ -736,6 +736,7 @@ impl Workspace {
             .into_any_element();
         let editor = self.render_with_swatches(editor, cx);
         let editor = self.render_with_minimap(editor, cx);
+        let editor = self.render_with_zoom_wheel(editor, cx);
         v_flex()
             .size_full()
             .child(self.render_tab_strip(window, cx))

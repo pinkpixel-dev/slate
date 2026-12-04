@@ -42,8 +42,8 @@ pub struct Settings {
     pub ui_font_size: Option<f32>,
     pub editor_font: Option<String>,
     pub editor_font_size: Option<f32>,
-    /// Ctrl+= / Ctrl+- steps added to the editor font size. Never saved, so
-    /// each launch starts at the real size.
+    /// Ctrl+= / Ctrl+- / Ctrl+wheel steps added to the editor font size.
+    /// Never saved, so each launch starts at the real size.
     #[serde(skip)]
     pub editor_zoom: f32,
 }

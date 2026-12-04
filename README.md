@@ -19,7 +19,7 @@
 - Quick Open (`Ctrl+P`) for fuzzy-finding a file in the sidebar folder. With no folder open, it searches the folder of the file you're on, and with no file either, it lists your recent files
 - Find in Files (`Ctrl+Shift+F`) searches the text of every file in that same folder. Pick a result and the file opens right on the matching line
 - Closed a tab by accident? `Ctrl+Shift+T` brings it back
-- Zoom the editor text with `Ctrl+=` and `Ctrl+-`, and `Ctrl+0` to reset. Zoom only lasts until you close Slate, so your real font size stays whatever Settings says
+- Zoom the editor text with `Ctrl+=` and `Ctrl+-`, `Ctrl`+scroll, and `Ctrl+0` to reset. Zoom only lasts until you close Slate, so your real font size stays whatever Settings says
 - A find and replace bar (`Ctrl+F`, `Ctrl+H`) with a match counter and a Match Case toggle. It starts at your cursor and selects the match it lands on
 - Session restore: start Slate without any files and it reopens your last tabs and sidebar folder, unsaved edits included. Quitting doesn't nag you about unsaved tabs, because they'll be right there next time. You can turn this off in Settings
 - Slate notices when an open file changes on disk. Tabs without edits just reload. If you have unsaved edits, a bar asks whether to reload or keep yours. Compare on that bar (or Compare with Disk in the palette) opens a read-only tab showing exactly what's different. A deleted file stays open, marked unsaved, so saving puts it back
@@ -65,7 +65,7 @@ Slate only opens UTF-8 text. Binary files and other encodings get an error messa
 | `Ctrl+/` | Toggle comment |
 | `Ctrl+J` | Join lines |
 | `Ctrl+Click` | Open the URL or file path under the mouse |
-| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` / `Ctrl`+scroll | Zoom in / out / reset |
 | `Alt+Z` | Word wrap |
 | `Ctrl+Q` | Quit |
 

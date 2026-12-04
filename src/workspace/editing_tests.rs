@@ -1,5 +1,9 @@
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _};
-use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{
+    AnyWindowHandle, AppContext as _, Entity, InputEvent as _, Modifiers, MouseMoveEvent, ScrollDelta,
+    ScrollWheelEvent, TestAppContext, point, px,
+};
 
 use super::Workspace;
 use super::tests::{open_file, open_workspace, press, test_dir, type_text};
@@ -24,6 +28,40 @@ fn dialog_open(cx: &mut TestAppContext, handle: AnyWindowHandle) -> bool {
 
 fn editor_font_size(cx: &mut TestAppContext) -> f32 {
     cx.update(|cx| f32::from(cx.theme().mono_font_size))
+}
+
+/// Moves the pointer over the editor and sends one wheel event there.
+fn scroll_editor(cx: &mut TestAppContext, handle: AnyWindowHandle, lines: f32, control: bool) {
+    let position = point(px(450.), px(300.));
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.dispatch_event(
+            MouseMoveEvent {
+                position,
+                pressed_button: None,
+                modifiers: Default::default(),
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+        window.dispatch_event(
+            ScrollWheelEvent {
+                position,
+                delta: ScrollDelta::Lines(point(0., lines)),
+                modifiers: Modifiers {
+                    control,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+            .to_platform_input(),
+            cx,
+        );
+        window.render_frame(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
 }
 
 /// A Rust tab holding `text`, cursor at the start.
@@ -128,6 +166,23 @@ fn zoom_changes_the_editor_font_without_saving_it(cx: &mut TestAppContext) {
     assert!(!saved.contains("zoom"));
 
     press(cx, handle, "ctrl-0");
+    assert_eq!(editor_font_size(cx), base);
+}
+
+#[gpui_kit::test]
+fn ctrl_wheel_zooms_the_editor(cx: &mut TestAppContext) {
+    let (handle, _workspace) = open_workspace(cx, &test_dir("wheel-zoom"));
+    let base = editor_font_size(cx);
+
+    // A line of wheel travel is one step, like pressing Ctrl+=.
+    scroll_editor(cx, handle, 1., true);
+    assert_eq!(editor_font_size(cx), base + 1.);
+
+    // Without Ctrl the wheel scrolls; the font stays put.
+    scroll_editor(cx, handle, -1., false);
+    assert_eq!(editor_font_size(cx), base + 1.);
+
+    scroll_editor(cx, handle, -1., true);
     assert_eq!(editor_font_size(cx), base);
 }
 

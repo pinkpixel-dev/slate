@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### 🖥️ Cross-platform
+
+- Slate now runs on macOS, Windows, and X11 Linux, not just Wayland. Config and state go to the right place on each system: the XDG directories on Linux and BSD, `Application Support` on macOS, and `%APPDATA%` / `%LOCALAPPDATA%` on Windows
+- The single-instance handoff works on Windows too, through a named pipe instead of a Unix socket, so `slate notes.txt` still opens a tab in the running window
+- Saves stay atomic on every platform. On Windows, the temp-file-and-rename path keeps permissions and detects hard links, and the title bar no longer treats menu clicks as window drags
+
+### 🛠️ Build
+
+- `Ctrl+B` builds the current project and shows the output in a panel along the bottom, streaming stdout and stderr as it runs. It runs `cargo build` for a Cargo project, `npm run build --if-present` for a `package.json`, `make` for a Makefile, `rustc` for a standalone Rust file, and `python3` for a Python file
+- The panel takes input, so builds that ask questions keep working, and it shows the exit code when the build finishes
+
+### 🎛️ Title bar
+
+- The title bar can show text menus or icon buttons. Pick one under Preferences in Settings, and the choice is remembered. Text menus are the default now
+- With text menus, the folder path shows the full absolute path
+
+### 🌿 Sidebar
+
+- Files changed in git get colored status markers in the sidebar, and folders show when something inside them changed. File rows also show `+added` / `-removed` line counts
+- Opening a folder shows the sidebar, while opening a single file doesn't force it open when no folder is open. Toggle Sidebar is still in the View menu and the command palette, since `Ctrl+B` now builds
+
+### 📐 Tab width
+
+- A new Tab width setting (default 4, from 1 to 8) covers new and unindented tabs, and how wide hard tabs display. Files with their own space indentation keep it, as do widths picked per tab from the status bar
+- Changing the setting updates open tabs that follow the default, and Reset puts it back to 4
+
+### 🔍 Zoom
+
+- `Ctrl`+scroll zooms the editor text, along with the existing `Ctrl+=` and `Ctrl+-`. A line of wheel travel is one zoom step, and trackpads zoom smoothly. `Ctrl+0` still resets
+
+### 📦 Packaging
+
+- The AUR `PKGBUILD` was updated for 1.1.0, and its dependencies were corrected to `libgcc` plus `hicolor-icon-theme`
+
 ## 1.1.0 - October 18, 2026
 
 ### ⌨️ Word completion

@@ -30,7 +30,11 @@ impl Workspace {
         let Some(buffer) = self.buffer_mut(id) else {
             return;
         };
-        let text = buffer.editor.read(cx).text().to_string();
+        let text_shared = buffer.editor.read(cx).text();
+        if text_shared.len_bytes() > color_values::MAX_SCAN_BYTES {
+            return;
+        }
+        let text = text_shared.to_string();
         buffer.colors = Rc::new(color_values::scan(&text));
     }
 

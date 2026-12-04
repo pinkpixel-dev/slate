@@ -137,10 +137,16 @@ impl Workspace {
         let mut tabs = Vec::new();
         let mut active = 0;
         for (index, buffer) in self.buffers.iter().enumerate() {
-            let editor = buffer.editor.read(cx);
             let dirty = buffer.document.is_dirty();
             let path = buffer.document.path().map(PathBuf::from);
-            let text = editor.value();
+            
+            // Optimization: only get the text if it's dirty or has no path.
+            let text = if dirty || path.is_none() {
+                buffer.editor.read(cx).value()
+            } else {
+                SharedString::new("")
+            };
+
             if (path.is_none() && text.is_empty()) || buffer.document.is_scratch() {
                 continue;
             }
@@ -152,7 +158,7 @@ impl Workspace {
                 text: (dirty || path.is_none()).then(|| text.to_string()),
                 disk_modified: buffer.document.disk_modified(),
                 color: buffer.color.clone(),
-                cursor: editor.selected_range().start,
+                cursor: buffer.editor.read(cx).selected_range().start,
                 line_ending: buffer.document.line_ending(),
                 preview: buffer.preview.is_some(),
                 path,

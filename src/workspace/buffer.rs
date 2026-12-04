@@ -44,6 +44,7 @@ pub struct Buffer {
     pub saves_in_flight: u32,
     /// The rendered Markdown shown next to the editor, while it's open.
     pub preview: Option<Entity<TextViewState>>,
+    preview_sync_task: Option<Task<()>>,
     pub minimap: MinimapState,
     /// The color values in the text, for the swatches after each line.
     pub colors: Rc<Vec<ColorLine>>,
@@ -131,6 +132,7 @@ impl Buffer {
             indent,
             indent_source,
             word_count: Cell::new(None),
+            preview_sync_task: None,
             _subscriptions: subscriptions,
         }
     }
@@ -173,7 +175,7 @@ impl Buffer {
         if let Some(count) = self.word_count.get() {
             return count;
         }
-        let count = self.editor.read(cx).text().to_string().split_whitespace().count();
+        let count = self.editor.read(cx).text().as_ref().split_whitespace().count();
         self.word_count.set(Some(count));
         count
     }

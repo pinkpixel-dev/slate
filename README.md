@@ -29,7 +29,7 @@
 - Slate guesses each file's indentation (tabs or spaces, and how wide) and line endings when it opens. When a file doesn't show its own indentation, Slate uses the Tab width from Settings. Both show in the status bar, and clicking them lets you switch. A CRLF file stays CRLF when you save, unless you change it there
 - One Slate at a time: running `slate notes.txt` while Slate is already open adds a tab to that window instead of starting a second copy. Launched from an app launcher or file manager, it brings that window to the front too
 - 39 built-in themes, including Slate Dark (charcoal surfaces with a muted cyan-blue accent), Slate Blue (blue-gray slate with blue, cyan, and purple syntax), Neon (dark charcoal with bright neon syntax colors), Catppuccin, Gruvbox, Tokyo Night, and Solarized. Switch from the palette button in the title bar
-- A minimap (`Ctrl+Shift+M`) with syntax colors along the right edge. Click or drag it to move around. It hides while word wrap is on
+- A minimap (`Ctrl+Shift+M`) with syntax colors along the right edge. Click or drag it to move around
 - A live Markdown preview (`Ctrl+Shift+V`) that opens next to the editor and updates as you type
 - Color swatches: a small square after any line with a hex, `rgb()`, or `hsl()` color in it. Click it (or run Edit Color from the palette with your cursor on the value) to pick a new color, and Slate rewrites the value in the same format
 - Word completion: as you type, the rest of a word from the same file (or another open tab) shows up in gray, and Tab accepts it

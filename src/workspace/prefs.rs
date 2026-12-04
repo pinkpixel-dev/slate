@@ -101,7 +101,7 @@ impl Workspace {
         for buffer in &self.buffers {
             buffer.editor.update(cx, |state, cx| state.set_soft_wrap(wrap, window, cx));
         }
-        // The minimap hides while wrap is on, and may need building when it's turned off.
+        // Wrap changes the editor's layout, so the minimap may need building.
         self.ensure_minimap(cx);
         cx.notify();
     }

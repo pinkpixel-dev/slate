@@ -43,6 +43,27 @@ fn the_minimap_draws_every_line_with_syntax_colors(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_minimap_builds_with_word_wrap_on(cx: &mut TestAppContext) {
+    let (dir, path) = long_rust_file("minimap-wrap");
+    let storage = Storage::in_dir(&dir);
+    let settings = crate::storage::Settings {
+        word_wrap: true,
+        ..Default::default()
+    };
+    crate::storage::write_atomic(&storage.settings_path(), &crate::storage::to_json(&settings)).unwrap();
+
+    let (handle, workspace) = open_workspace(cx, &dir);
+    open_file(cx, handle, &workspace, &path);
+    settle(cx, handle);
+
+    cx.update(|cx| {
+        let workspace = workspace.read(cx);
+        assert!(workspace.minimap_visible(), "word wrap does not hide it");
+        assert!(!workspace.active_buffer().minimap.lines().is_empty(), "it still builds its lines");
+    });
+}
+
+#[gpui_kit::test]
 fn clicking_the_minimap_scrolls_the_editor(cx: &mut TestAppContext) {
     let (dir, path) = long_rust_file("minimap-click");
     let (handle, workspace) = open_workspace(cx, &dir);
@@ -71,7 +92,7 @@ fn clicking_the_minimap_scrolls_the_editor(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn ctrl_shift_m_toggles_it_and_word_wrap_hides_it(cx: &mut TestAppContext) {
+fn ctrl_shift_m_toggles_it_and_word_wrap_leaves_it_visible(cx: &mut TestAppContext) {
     let dir = test_dir("minimap-toggle");
     let (handle, workspace) = open_workspace(cx, &dir);
     let visible = |cx: &mut TestAppContext, workspace: &Entity<Workspace>| {
@@ -80,7 +101,7 @@ fn ctrl_shift_m_toggles_it_and_word_wrap_hides_it(cx: &mut TestAppContext) {
     assert!(visible(cx, &workspace), "on by default");
 
     press(cx, handle, "alt-z");
-    assert!(!visible(cx, &workspace), "word wrap hides it");
+    assert!(visible(cx, &workspace), "word wrap leaves it visible");
     press(cx, handle, "alt-z");
     assert!(visible(cx, &workspace));
 

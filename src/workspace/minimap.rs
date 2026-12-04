@@ -50,10 +50,9 @@ impl MinimapState {
 pub(super) struct MinimapDrag(f32);
 
 impl Workspace {
-    /// Shown when the setting is on and word wrap is off: wrapped rows aren't
-    /// exposed by Kit, so the viewport box would drift with wrap on.
+    /// Shown whenever the setting is on, word wrap or not.
     pub(super) fn minimap_visible(&self) -> bool {
-        self.settings.show_minimap && !self.settings.word_wrap
+        self.settings.show_minimap
     }
 
     pub(super) fn toggle_minimap(&mut self, _: &ToggleMinimap, _: &mut Window, cx: &mut Context<Self>) {
@@ -159,9 +158,16 @@ impl Workspace {
         let buffer = self.active_buffer();
         let editor = buffer.editor.read(cx);
         let line_height = editor.line_height()?;
-        let top = (-editor.scroll_offset().y / line_height).max(0.);
-        let visible = editor.input_bounds().size.height / line_height;
         let total = buffer.minimap.lines.len().max(editor.text().lines_len()) as f32;
+        let (top, visible) = if self.settings.word_wrap {
+            // Wrapped rows aren't exposed by Kit, so stay in the minimap's own
+            // logical rows instead of converting a pixel offset.
+            let rows = editor.visible_row_range()?;
+            (rows.start as f32, rows.len().max(1) as f32)
+        } else {
+            let top = (-editor.scroll_offset().y / line_height).max(0.);
+            (top, editor.input_bounds().size.height / line_height)
+        };
         Some((Viewport { total, top, visible }, line_height))
     }
 

@@ -366,7 +366,7 @@ fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 4] {
                 ),
             )
             .item(SettingItem::new("Word wrap", wrap))
-            .item(SettingItem::new("Minimap", minimap).description("Hidden while word wrap is on"))
+            .item(SettingItem::new("Minimap", minimap))
             .item(SettingItem::new("Color swatches", swatches).description("Click one to pick a new color"))
             .item(SettingItem::new("Word completion", complete).description("Press Tab to accept a suggestion"))
             .item(

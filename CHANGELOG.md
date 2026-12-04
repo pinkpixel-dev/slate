@@ -32,6 +32,10 @@
 
 - `Ctrl`+scroll zooms the editor text, along with the existing `Ctrl+=` and `Ctrl+-`. A line of wheel travel is one zoom step, and trackpads zoom smoothly. `Ctrl+0` still resets
 
+### 🐛 Fixes
+
+- The minimap stays visible when word wrap is on instead of disappearing. With wrap on, its viewport box follows logical lines, since the editor doesn't expose wrapped rows
+
 ### 📦 Packaging
 
 - The AUR `PKGBUILD` was updated for 1.1.0, and its dependencies were corrected to `libgcc` plus `hicolor-icon-theme`

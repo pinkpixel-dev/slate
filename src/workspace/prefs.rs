@@ -8,6 +8,7 @@ use super::buffer::{Buffer, BufferId};
 use super::files::notify_error;
 use crate::storage::{self, Settings, TabColorMode};
 use crate::tab_color::{self, TabColor};
+use crate::text_format::{MAX_INDENT_WIDTH, MIN_INDENT_WIDTH};
 
 impl Workspace {
     /// The color of the tab at `index`'s top line, if any. A color picked from
@@ -79,12 +80,28 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Changes the width used for tabs and for tabs that follow the
+    /// preference. Files with their own indentation, and widths picked from
+    /// the status bar, keep what they have.
+    pub(super) fn set_indent_width(&mut self, width: usize, cx: &mut Context<Self>) {
+        let width = width.clamp(MIN_INDENT_WIDTH, MAX_INDENT_WIDTH);
+        if self.settings.indent_width == width {
+            return;
+        }
+        self.settings.indent_width = width;
+        for buffer in &mut self.buffers {
+            buffer.apply_default_indent_width(width, cx);
+        }
+        self.save_settings();
+        cx.notify();
+    }
+
     fn apply_word_wrap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wrap = self.settings.word_wrap;
         for buffer in &self.buffers {
             buffer.editor.update(cx, |state, cx| state.set_soft_wrap(wrap, window, cx));
         }
-        // The minimap hides while wrap is on, and may need building when it's turned off.
+        // Wrap changes the editor's layout, so the minimap may need building.
         self.ensure_minimap(cx);
         cx.notify();
     }
@@ -95,6 +112,15 @@ impl Workspace {
             self.sidebar.update(cx, |sidebar, cx| sidebar.toggle_hidden(cx));
             cx.notify();
         }
+    }
+
+    pub(super) fn set_menu_style(&mut self, style: crate::storage::MenuStyle, cx: &mut Context<Self>) {
+        if self.settings.menu_style == style {
+            return;
+        }
+        self.settings.menu_style = style;
+        self.save_settings();
+        cx.notify();
     }
 
     /// Something in the custom themes folder changed: reload it and reapply,

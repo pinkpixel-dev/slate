@@ -25,7 +25,7 @@ const MIN_QUERY: usize = 2;
 const DEBOUNCE: Duration = Duration::from_millis(200);
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-shift-f", FindInFiles, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-shift-f", FindInFiles, Some(KEY_CONTEXT))]);
 }
 
 /// The files Find in Files reads, and what the current query found.

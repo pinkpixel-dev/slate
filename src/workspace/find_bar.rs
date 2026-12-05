@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{
@@ -17,15 +19,18 @@ const QUERY_WIDTH: f32 = 340.;
 /// Picking the match nearest the cursor walks Kit's matcher one step at a
 /// time, so give up and start at the first match past this many steps.
 const MAX_ANCHOR_STEPS: usize = 512;
+/// Switching tabs waits this long before searching the new document, so the
+/// tab paints before a large search can hold up the UI thread.
+const TAB_SEARCH_DELAY: Duration = Duration::from_millis(50);
 
 pub(super) fn init(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-f", Search, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-h", Replace, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-f", Search, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-h", Replace, Some(KEY_CONTEXT)),
         KeyBinding::new("f3", FindNext, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-f3", FindPrevious, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-c", ToggleCaseSensitive, Some(FIND_CONTEXT)),
-        KeyBinding::new("ctrl-alt-enter", ReplaceAll, Some(FIND_CONTEXT)),
+        KeyBinding::new("secondary-alt-enter", ReplaceAll, Some(FIND_CONTEXT)),
     ]);
 }
 
@@ -39,6 +44,8 @@ pub(super) struct FindBar {
     pub replacement: Entity<InputState>,
     /// The tab whose editor currently shows the match highlights.
     searched: Option<BufferId>,
+    /// Invalidates a deferred search once the query or tab changes again.
+    generation: u64,
 }
 
 impl FindBar {
@@ -65,6 +72,7 @@ impl FindBar {
             query,
             replacement,
             searched: None,
+            generation: 0,
         };
         (bar, subscriptions)
     }
@@ -114,11 +122,29 @@ impl Workspace {
         }
     }
 
-    /// Keeps the highlights on the active tab after switching tabs.
+    /// Keeps the highlights on the active tab after switching tabs. Searching
+    /// the whole new document can be slow, so wait for it to paint first and
+    /// skip the search if the tab or query changed in the meantime.
     pub(super) fn sync_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.find.open && self.find.searched != Some(self.active_buffer().id) {
-            self.run_search(window, cx);
+        let id = self.active_buffer().id;
+        if !self.find.open || self.find.searched == Some(id) {
+            return;
         }
+        self.find.generation = self.find.generation.wrapping_add(1);
+        let generation = self.find.generation;
+        cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(TAB_SEARCH_DELAY).await;
+            _ = this.update_in(cx, |workspace, window, cx| {
+                if workspace.find.generation == generation
+                    && workspace.find.open
+                    && workspace.active_buffer().id == id
+                    && workspace.find.searched != Some(id)
+                {
+                    workspace.run_search(window, cx);
+                }
+            });
+        })
+        .detach();
     }
 
     fn clear_search_highlights(&mut self, cx: &mut Context<Self>) {
@@ -131,6 +157,7 @@ impl Workspace {
 
     /// Searches the active editor for the query and moves to the match at or after the cursor.
     fn run_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find.generation = self.find.generation.wrapping_add(1);
         let buffer_id = self.active_buffer().id;
         if self.find.searched != Some(buffer_id) {
             self.clear_search_highlights(cx);

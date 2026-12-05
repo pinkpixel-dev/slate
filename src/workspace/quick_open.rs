@@ -15,7 +15,7 @@ const DIALOG_WIDTH: f32 = 560.;
 const MAX_RESULTS: usize = 100;
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-p", QuickOpen, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-p", QuickOpen, Some(KEY_CONTEXT))]);
 }
 
 /// The file list Quick Open searches, and what currently matches.

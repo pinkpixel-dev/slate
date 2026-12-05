@@ -51,9 +51,9 @@ pub fn link_at(line: &str, column: usize) -> Option<(Range<usize>, Link)> {
 /// against each of `bases` in order.
 pub fn resolve(path: &str, bases: &[PathBuf]) -> Option<PathBuf> {
     let expanded = match path.strip_prefix('~') {
-        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
-            let home = std::env::var_os("HOME").map(PathBuf::from)?;
-            home.join(rest.trim_start_matches('/'))
+        Some(rest) if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') => {
+            let home = crate::home_dir()?;
+            home.join(rest.trim_start_matches(['/', '\\']))
         }
         _ => PathBuf::from(path),
     };

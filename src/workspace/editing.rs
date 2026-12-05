@@ -26,18 +26,23 @@ actions!(
 );
 
 const ZOOM_STEP: f32 = 1.;
+/// How much one line of wheel travel changes the editor font size, in pixels.
+const WHEEL_ZOOM_STEP: f32 = 1.;
+/// Wheel deltas reported in pixels don't come in lines, so this many pixels
+/// counts as one line.
+const WHEEL_PIXELS_PER_LINE: f32 = 40.;
 
 pub(super) fn init(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-shift-d", DuplicateLine, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-shift-d", DuplicateLine, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-up", MoveLineUp, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-down", MoveLineDown, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-/", ToggleComment, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-j", JoinLines, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-=", ZoomIn, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-+", ZoomIn, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl--", ZoomOut, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-0", ResetZoom, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-/", ToggleComment, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-j", JoinLines, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-=", ZoomIn, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-+", ZoomIn, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary--", ZoomOut, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-0", ResetZoom, Some(KEY_CONTEXT)),
     ]);
 }
 
@@ -123,14 +128,62 @@ impl Workspace {
         }
     }
 
+    /// Ctrl+wheel changes the editor font size by the same steps as the
+    /// keyboard, so a trackpad's many small deltas add up smoothly.
+    pub(super) fn zoom_with_wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        let lines = match event.delta {
+            ScrollDelta::Lines(delta) => delta.y,
+            ScrollDelta::Pixels(delta) => f32::from(delta.y) / WHEEL_PIXELS_PER_LINE,
+        };
+        self.zoom_by(lines * WHEEL_ZOOM_STEP, cx);
+    }
+
     /// Zoom only lasts until Slate closes; Settings holds the lasting font size.
     fn zoom_by(&mut self, step: f32, cx: &mut Context<Self>) {
+        if step == 0. {
+            return;
+        }
         let size = f32::from(cx.theme().mono_font_size);
         if (step > 0. && size >= MAX_EDITOR_FONT_SIZE) || (step < 0. && size <= MIN_EDITOR_FONT_SIZE) {
             return;
         }
         self.settings.editor_zoom += step;
         self.apply_zoom(cx);
+    }
+
+    /// Wraps the editor so Ctrl+wheel zooms it. Kit's editor consumes wheel
+    /// events itself during the bubble phase to scroll, so this watches the
+    /// editor's area in the capture phase and stops the event before it gets
+    /// there.
+    pub(super) fn render_with_zoom_wheel(&self, editor: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        let this = cx.entity().downgrade();
+        let overlay = canvas(
+            // A normal hitbox doesn't block clicks; it just tells whether the
+            // pointer is over the editor rather than the sidebar or a dialog.
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                let this = this.clone();
+                let hitbox = hitbox.clone();
+                window.on_mouse_event(move |event: &ScrollWheelEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture || !event.modifiers.control || !hitbox.is_hovered(window) {
+                        return;
+                    }
+                    _ = this.update(cx, |workspace, cx| workspace.zoom_with_wheel(event, cx));
+                    cx.stop_propagation();
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+
+        div()
+            .relative()
+            .size_full()
+            .child(editor)
+            .child(overlay)
+            .into_any_element()
     }
 
     fn apply_zoom(&mut self, cx: &mut Context<Self>) {

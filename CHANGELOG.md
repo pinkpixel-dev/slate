@@ -1,5 +1,60 @@
 # Changelog
 
+## Unreleased
+
+### 🖥️ Cross-platform
+
+- Slate now runs on macOS, Windows, and X11 Linux, not just Wayland. Config and state go to the right place on each system: the XDG directories on Linux and BSD, `Application Support` on macOS, and `%APPDATA%` / `%LOCALAPPDATA%` on Windows
+- The single-instance handoff works on Windows too, through a named pipe instead of a Unix socket, so `slate notes.txt` still opens a tab in the running window
+- Saves stay atomic on every platform. On Windows, the temp-file-and-rename path keeps permissions and detects hard links, and the title bar no longer treats menu clicks as window drags
+- Shortcut chords now use gpui's `secondary-` modifier, so the key that means "the platform's command key" is `Cmd` on macOS and `Ctrl` on Linux and Windows. Find, Save, Close tab, Quit and the rest follow the platform: `Cmd+F`, `Cmd+S`, `Cmd+W`, `Cmd+Q` on a Mac. Previously every chord was spelled `ctrl-`, which is what a Wayland-only Slate had reason to do
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` stay on `Ctrl` on every platform. macOS gives `Cmd+Tab` to the window manager, so binding it would have traded a broken shortcut for one no app can see
+- Shortcut references in this file and in the docs are written as `Ctrl+...`. On macOS read those as `Cmd+...`
+
+### 🛠️ Build
+
+- `Ctrl+B` builds the current project and shows the output in a panel along the bottom, streaming stdout and stderr as it runs. It runs `cargo build` for a Cargo project, `npm run build --if-present` for a `package.json`, `make` for a Makefile, `rustc` for a standalone Rust file, and `python3` for a Python file
+- The panel takes input, so builds that ask questions keep working, and it shows the exit code when the build finishes
+- Per-test temporary directories are now unique per call rather than per name. Two storage tests passed the same name and were sharing one directory, each deleting the other's files between the write and the read. It surfaced as an intermittent Linux CI failure where a settings file parsed to the struct default instead of the value under test, because `load_json` falls back to `Default` on anything it cannot parse
+
+### 🧹 Lint
+
+- `cargo clippy --all-targets` is clean. The `THEME_CYCLE` cache type is now a small `ThemeCycle` struct, and `Buffer::new`'s argument count is fixed (now takes a `BufferParams` struct). The single-instance encode path keeps its borrow: `path_bytes` returns `Vec<u8>` on every platform, so `&path_bytes(path)` is required on Windows and clippy does not call it needless there
+
+### 🎛️ Title bar
+
+- The title bar can show text menus or icon buttons. Pick one under Preferences in Settings, and the choice is remembered. Text menus are the default now
+- With text menus, the folder path shows the full absolute path
+
+### 🌿 Sidebar
+
+- Files changed in git get colored status markers in the sidebar, and folders show when something inside them changed. File rows also show `+added` / `-removed` line counts
+- Opening a folder shows the sidebar, while opening a single file doesn't force it open when no folder is open. Toggle Sidebar is still in the View menu and the command palette, since `Ctrl+B` now builds
+
+### 📐 Tab width
+
+- A new Tab width setting (default 4, from 1 to 8) covers new and unindented tabs, and how wide hard tabs display. Files with their own space indentation keep it, as do widths picked per tab from the status bar
+- Changing the setting updates open tabs that follow the default, and Reset puts it back to 4
+
+### 🔍 Zoom
+
+- `Ctrl`+scroll zooms the editor text, along with the existing `Ctrl+=` and `Ctrl+-`. A line of wheel travel is one zoom step, and trackpads zoom smoothly. `Ctrl+0` still resets
+
+### 🎨 Color swatches
+
+- Color swatches now default to off. With them on, every text change scheduled a scan of the whole document for color values, whether or not the file had any, so typing paid for a full scan per keystroke in files where no swatch would ever be drawn
+- Turning them on with Toggle Color Swatches, or the switch in Settings, rescans every open tab and keeps rescanning as you type, so starting off costs nothing. Settings you saved earlier are remembered, so this only changes fresh installs and configs that never mentioned swatches
+
+### 🐛 Fixes
+
+- The minimap stays visible when word wrap is on instead of disappearing. With wrap on, its viewport box follows logical lines, since the editor doesn't expose wrapped rows
+- On macOS, `Cmd+Home`, `Cmd+End`, `Cmd+Shift+Home` and `Cmd+Shift+End` now move the cursor/selection like their `Ctrl` counterparts do on Linux and Windows. gpui-base only installs the `ctrl-` spellings off macOS, so these chords were dead on Mac and tests that press them (via the platform-neutral `secondary-` chords) saw the cursor stay at the end
+- The Windows build is green again. The clippy pass that dropped the borrow in the single-instance encode path had broken Windows, where `path_bytes` returns `Vec<u8>`; `path_bytes` now returns `Vec<u8>` on Unix as well, so the borrow is correct on every platform
+
+### 📦 Packaging
+
+- The AUR `PKGBUILD` was updated for 1.1.0, and its dependencies were corrected to `libgcc` plus `hicolor-icon-theme`
+
 ## 1.1.0 - October 18, 2026
 
 ### ⌨️ Word completion

@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
 use crate::tab_color::TabColor;
+use crate::text_format::DEFAULT_INDENT_WIDTH;
 
 const RECENT_LIMIT: usize = 10;
 
-/// User preferences, saved to `~/.config/slate/settings.json`.
+/// User preferences, saved under the platform's config directory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -19,16 +20,23 @@ pub struct Settings {
     pub show_hidden_files: bool,
     /// Soft-wrap long lines in every editor.
     pub word_wrap: bool,
+    /// Spaces per indentation level and how wide a tab is drawn, for tabs
+    /// whose file doesn't show its own indentation.
+    pub indent_width: usize,
     /// Reopen the last tabs (unsaved edits included) and folder when launched without arguments.
     pub restore_session: bool,
     /// Show the minimap along the editor's right edge (hidden while word wrap is on).
     pub show_minimap: bool,
-    /// Show a clickable square after lines with color values in them.
+    /// Show a clickable square after lines with color values in them. Off by
+    /// default: scanning is scheduled on every text change, so it costs something
+    /// in files that have no color values to show.
     pub color_swatches: bool,
     /// Strip trailing whitespace (not in Markdown) and add a final newline when saving.
     pub trim_whitespace_on_save: bool,
     /// Suggest the rest of a word from open tabs as ghost text that Tab accepts.
     pub word_complete: bool,
+    /// How the title bar shows commands: icon buttons or a text menu bar.
+    pub menu_style: MenuStyle,
     /// Theme name; `None` means Slate Dark.
     pub theme: Option<String>,
     /// Font overrides; `None` keeps the theme's (or Kit's) default.
@@ -36,8 +44,8 @@ pub struct Settings {
     pub ui_font_size: Option<f32>,
     pub editor_font: Option<String>,
     pub editor_font_size: Option<f32>,
-    /// Ctrl+= / Ctrl+- steps added to the editor font size. Never saved, so
-    /// each launch starts at the real size.
+    /// Ctrl+= / Ctrl+- / Ctrl+wheel steps added to the editor font size.
+    /// Never saved, so each launch starts at the real size.
     #[serde(skip)]
     pub editor_zoom: f32,
 }
@@ -48,11 +56,17 @@ impl Default for Settings {
             tab_color_mode: TabColorMode::default(),
             show_hidden_files: false,
             word_wrap: false,
+            indent_width: DEFAULT_INDENT_WIDTH,
             restore_session: true,
             show_minimap: true,
-            color_swatches: true,
+            // Off by default. `refresh_colors` scans the whole document on every
+            // text change, and only earns that back in a file that has color
+            // values in it. Turning swatches on rescans every open tab, so the
+            // feature is still complete for whoever wants it.
+            color_swatches: false,
             trim_whitespace_on_save: false,
             word_complete: true,
+            menu_style: MenuStyle::default(),
             theme: None,
             ui_font: None,
             ui_font_size: None,
@@ -76,7 +90,17 @@ pub enum TabColorMode {
     Off,
 }
 
-/// Things Slate remembers between runs, saved to `~/.local/state/slate/state.json`.
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MenuStyle {
+    /// Icon buttons in the title bar.
+    Icons,
+    /// Text menu bar in the title bar.
+    #[default]
+    Text,
+}
+/// Things Slate remembers between runs, saved under the platform's state directory.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppState {
@@ -109,19 +133,38 @@ pub struct Storage {
 }
 
 impl Storage {
-    /// The XDG locations, e.g. `~/.config/slate` and `~/.local/state/slate`.
+    /// Where settings and state live on disk, following the host platform:
+    /// XDG on Linux and BSD, `Application Support` on macOS, and `AppData` on
+    /// Windows (roaming for settings, local for state).
     pub fn from_env() -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-        let xdg = |var: &str, fallback: &str| {
-            std::env::var_os(var)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-                .unwrap_or_else(|| home.join(fallback))
-                .join("slate")
+        #[cfg(target_os = "windows")]
+        let (config, state) = (
+            env_dir("APPDATA")
+                .or_else(|| home_dir().map(|home| home.join("AppData").join("Roaming"))),
+            env_dir("LOCALAPPDATA")
+                .or_else(|| home_dir().map(|home| home.join("AppData").join("Local"))),
+        );
+
+        #[cfg(target_os = "macos")]
+        let (config, state) = {
+            let support = home_dir().map(|home| home.join("Library").join("Application Support"));
+            (support.clone(), support)
         };
+
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        let (config, state) = {
+            let home = home_dir();
+            (
+                env_dir("XDG_CONFIG_HOME")
+                    .or_else(|| home.as_ref().map(|home| home.join(".config"))),
+                env_dir("XDG_STATE_HOME")
+                    .or_else(|| home.as_ref().map(|home| home.join(".local").join("state"))),
+            )
+        };
+
         Self {
-            config_dir: xdg("XDG_CONFIG_HOME", ".config"),
-            state_dir: xdg("XDG_STATE_HOME", ".local/state"),
+            config_dir: app_dir(config),
+            state_dir: app_dir(state),
         }
     }
 
@@ -132,6 +175,12 @@ impl Storage {
             config_dir: dir.join("config"),
             state_dir: dir.join("state"),
         }
+    }
+
+    /// Where user preferences live. Tests need it to seed a partial config.
+    #[cfg(test)]
+    pub fn config_dir(&self) -> &Path {
+        &self.config_dir
     }
 
     pub fn settings_path(&self) -> PathBuf {
@@ -162,6 +211,44 @@ impl Storage {
 
     pub fn load_state(&self) -> AppState {
         load_json(&self.state_path())
+    }
+}
+
+/// The app's folder under a platform base directory. Falls back to a per-user
+/// temp folder when the platform exposes no base, so Slate never writes into
+/// the current working directory.
+fn app_dir(base: Option<PathBuf>) -> PathBuf {
+    base.unwrap_or_else(std::env::temp_dir).join("slate")
+}
+
+/// An environment variable that holds an absolute directory path.
+fn env_dir(var: &str) -> Option<PathBuf> {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+/// The user's home directory, using the variables the host OS defines.
+fn home_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("USERPROFILE")
+            .or_else(|| {
+                let drive = std::env::var_os("HOMEDRIVE")?;
+                let path = std::env::var_os("HOMEPATH")?;
+                let mut home = PathBuf::from(drive);
+                home.push(path);
+                Some(home.into_os_string())
+            })
+            .or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     }
 }
 
@@ -200,7 +287,15 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("slate-storage-{}-{name}", std::process::id()));
+        // Unique per call, not merely per name. Two tests passing the same name
+        // used to share one directory, and each call's remove_dir_all wiped the
+        // other's files between the write and the read.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "slate-storage-{}-{name}-{}",
+            std::process::id(),
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
@@ -210,6 +305,26 @@ mod tests {
         let storage = Storage::in_dir(&temp_dir("missing"));
         assert_eq!(storage.load_settings(), Settings::default());
         assert_eq!(storage.load_state(), AppState::default());
+    }
+
+    /// A config written before a setting existed has no key for it. `#[serde(default)]`
+    /// on the container has to fill that from `Settings::default()`, not from the
+    /// field type's `Default` — otherwise a partial file silently zeroes anything
+    /// numeric, like `indent_width`.
+    #[test]
+    fn a_partial_settings_file_fills_from_the_struct_default() {
+        let storage = Storage::in_dir(&temp_dir("partial"));
+        std::fs::create_dir_all(storage.config_dir()).unwrap();
+        std::fs::write(storage.settings_path(), r#"{"word_wrap": true}"#).unwrap();
+
+        let settings = storage.load_settings();
+
+        assert!(settings.word_wrap, "the key that was present is read");
+        assert_eq!(
+            settings.indent_width,
+            DEFAULT_INDENT_WIDTH,
+            "a missing numeric key must not become 0"
+        );
     }
 
     #[test]
@@ -230,6 +345,8 @@ mod tests {
         write_atomic(&storage.settings_path(), r#"{"something_new": 1}"#).unwrap();
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Theme);
         assert!(storage.load_settings().restore_session, "session restore is on unless turned off");
+        assert_eq!(storage.load_settings().indent_width, DEFAULT_INDENT_WIDTH);
+        assert_eq!(storage.load_settings().menu_style, MenuStyle::Text);
 
         write_atomic(&storage.settings_path(), r#"{"tab_color_mode": "language"}"#).unwrap();
         assert_eq!(storage.load_settings().tab_color_mode, TabColorMode::Language);
@@ -245,6 +362,7 @@ mod tests {
             theme: Some("Gruvbox Dark".into()),
             editor_font: Some("JetBrains Mono".into()),
             editor_font_size: Some(15.0),
+            indent_width: 2,
             ..Settings::default()
         };
         write_atomic(&storage.settings_path(), &to_json(&settings)).unwrap();
@@ -270,5 +388,65 @@ mod tests {
         assert_eq!(state.recent_files.len(), RECENT_LIMIT);
         assert_eq!(state.recent_files[0], Path::new("/tmp/5.txt"));
         assert_eq!(state.recent_files.iter().filter(|p| p.ends_with("5.txt")).count(), 1);
+    }
+
+    #[test]
+    fn storage_paths_are_absolute_and_namespaced() {
+        let storage = Storage::from_env();
+        assert!(storage.settings_path().is_absolute(), "{:?}", storage.settings_path());
+        assert!(storage.state_path().is_absolute(), "{:?}", storage.state_path());
+        assert!(storage.settings_path().ends_with("slate/settings.json"));
+        assert!(storage.state_path().ends_with("slate/state.json"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn storage_uses_windows_appdata() {
+        let storage = Storage::from_env();
+        if let Some(roaming) = env_dir("APPDATA") {
+            assert_eq!(
+                storage.settings_path(),
+                roaming.join("slate").join("settings.json")
+            );
+        }
+        if let Some(local) = env_dir("LOCALAPPDATA") {
+            assert_eq!(storage.state_path(), local.join("slate").join("state.json"));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn storage_uses_application_support() {
+        let storage = Storage::from_env();
+        if let Some(home) = home_dir() {
+            let base = home.join("Library").join("Application Support").join("slate");
+            assert_eq!(storage.settings_path(), base.join("settings.json"));
+            assert_eq!(storage.state_path(), base.join("state.json"));
+        }
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    #[test]
+    fn storage_uses_xdg() {
+        let storage = Storage::from_env();
+        if let Some(config) = env_dir("XDG_CONFIG_HOME") {
+            assert_eq!(
+                storage.settings_path(),
+                config.join("slate").join("settings.json")
+            );
+        } else if let Some(home) = home_dir() {
+            assert_eq!(
+                storage.settings_path(),
+                home.join(".config").join("slate").join("settings.json")
+            );
+        }
+        if let Some(state) = env_dir("XDG_STATE_HOME") {
+            assert_eq!(storage.state_path(), state.join("slate").join("state.json"));
+        } else if let Some(home) = home_dir() {
+            assert_eq!(
+                storage.state_path(),
+                home.join(".local").join("state").join("slate").join("state.json")
+            );
+        }
     }
 }

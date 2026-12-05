@@ -28,7 +28,7 @@ pub fn list_files(root: &Path, show_hidden: bool) -> Vec<String> {
             if kind.is_dir() {
                 pending.push(path);
             } else {
-                files.push(path.to_string_lossy().into_owned());
+                files.push(path.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
                 if files.len() >= MAX_FILES {
                     files.sort_unstable();
                     return files;
@@ -136,7 +136,7 @@ mod tests {
 
         assert_eq!(list_files(&root, false), vec!["README.md", "src/main.rs", "src/nested/deep.rs"]);
         let all = list_files(&root, true);
-        assert!(all.contains(&".env".to_string()) && all.contains(&"node_modules/pkg/index.js".to_string()));
+        assert!(all.iter().any(|i| i == ".env") && all.iter().any(|i| i == "node_modules/pkg/index.js"));
         assert!(!all.iter().any(|file| file.starts_with(".git/")));
     }
 }

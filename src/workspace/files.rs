@@ -99,12 +99,14 @@ impl Workspace {
         document.set_disk_modified(modified);
         document.set_line_ending(line_ending);
 
+        let indent_width = self.settings.indent_width;
         if self.active_buffer().is_pristine(cx) {
             let language = document.language().id;
             let buffer = &mut self.buffers[self.active];
             buffer.document = document;
             buffer.color = color;
-            buffer.detect_indent(&text, cx);
+            buffer.refresh_labels();
+            buffer.detect_indent(&text, indent_width, cx);
             buffer.editor.update(cx, |state, cx| {
                 state.set_highlighter(language, cx);
                 state.set_value(text, window, cx);
@@ -119,6 +121,10 @@ impl Workspace {
 
         let id = self.active_buffer().id;
         self.remember_file(id);
+        // Single-file opens shouldn't force a project sidebar; folder opens show it.
+        if self.sidebar.read(cx).root().is_none() {
+            self.sidebar_open = false;
+        }
         self.finish_pending_jump(id, window, cx);
     }
 
@@ -258,6 +264,7 @@ impl Workspace {
         };
         let language_before = buffer.document.language();
         buffer.document.mark_saved(path, revision);
+        buffer.refresh_labels();
         let language = buffer.document.language();
         if language != language_before {
             buffer
@@ -265,6 +272,7 @@ impl Workspace {
                 .update(cx, |state, cx| state.set_highlighter(language.id, cx));
         }
         self.remember_file(id);
+        self.recount_words(id, cx);
         self.sync_window_title(window);
         self.sync_file_watches();
         self.schedule_session_save(cx);

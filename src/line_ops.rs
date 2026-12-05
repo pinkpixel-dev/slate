@@ -1,6 +1,6 @@
 //! Editing commands that Kit's editor doesn't have: duplicate, move up and
-//! down, toggle comment, sort lines, join lines, change case, and the save cleanup. Each
-//! returns a single replacement, so the editor can apply it as one undoable edit.
+//! down, toggle comment, sort lines, join lines, change case, and the save cleanup. 
+//! Each returns a single replacement, so the editor can apply it as one undoable edit.
 
 use std::ops::Range;
 

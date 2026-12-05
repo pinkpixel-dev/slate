@@ -1,5 +1,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
+#[cfg(unix)]
 use std::os::unix::fs::{self as unix_fs, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -181,6 +182,28 @@ pub fn modified(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
 }
 
+/// Whether the file has hard links besides this one. Replacing the file would
+/// cut those links loose, so saves write through the existing file instead.
+#[cfg(unix)]
+fn has_other_links(_path: &Path, meta: &fs::Metadata) -> bool {
+    meta.nlink() > 1
+}
+
+#[cfg(windows)]
+fn has_other_links(path: &Path, _meta: &fs::Metadata) -> bool {
+    use std::os::windows::io::AsRawHandle as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+
+    let Ok(file) = File::open(path) else {
+        return false;
+    };
+    let mut info = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::zeroed();
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle() as _, info.as_mut_ptr()) };
+    ok != 0 && unsafe { info.assume_init() }.nNumberOfLinks > 1
+}
+
 /// Writes editor text with the document's line ending. The text goes to a temp file
 /// that's flushed to disk and renamed over the original, so a crash or power cut
 /// leaves the old file or the new one, never half of one.
@@ -198,7 +221,7 @@ pub fn write_text(path: &Path, text: &str, line_ending: LineEnding) -> io::Resul
         // A rename would happily replace a read-only file, so ask the file itself first.
         OpenOptions::new().write(true).open(&target)?;
         // A rename gives the path a new inode, which would cut its other hard links loose.
-        if meta.nlink() > 1 {
+        if has_other_links(&target, meta) {
             return write_in_place(&target, bytes);
         }
     }
@@ -236,12 +259,19 @@ fn write_replacing(target: &Path, bytes: &[u8], existing: Option<&fs::Metadata>)
     let result = (|| {
         let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
         if let Some(meta) = existing {
-            let ours = file.metadata()?;
-            if ours.uid() != meta.uid() {
-                return Ok(false);
-            }
-            if ours.gid() != meta.gid() && unix_fs::fchown(&file, None, Some(meta.gid())).is_err() {
-                return Ok(false);
+            // The temp file belongs to us, so replacing would change the file's owner
+            // or group. Windows has no equivalent concern here.
+            #[cfg(unix)]
+            {
+                let ours = file.metadata()?;
+                if ours.uid() != meta.uid() {
+                    return Ok(false);
+                }
+                if ours.gid() != meta.gid()
+                    && unix_fs::fchown(&file, None, Some(meta.gid())).is_err()
+                {
+                    return Ok(false);
+                }
             }
             file.set_permissions(meta.permissions())?;
         }
@@ -250,6 +280,7 @@ fn write_replacing(target: &Path, bytes: &[u8], existing: Option<&fs::Metadata>)
         fs::rename(&tmp, target)?;
         // Makes the rename itself survive a power cut. Some filesystems can't sync
         // a folder, and the data is already on disk, so a failure here is fine.
+        #[cfg(unix)]
         if let Ok(dir) = File::open(dir) {
             let _ = dir.sync_all();
         }
@@ -333,6 +364,7 @@ mod tests {
         assert_eq!(entries(&dir), ["fresh.md", "notes.md"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn saves_keep_permissions() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -345,6 +377,7 @@ mod tests {
         assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o750);
     }
 
+    #[cfg(unix)]
     #[test]
     fn saves_through_a_symlink_keep_the_link() {
         let dir = save_dir("symlink");
@@ -359,6 +392,7 @@ mod tests {
         assert_eq!(entries(&dir), ["link.txt", "real.txt"]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn saves_keep_hard_links_together() {
         let dir = save_dir("hardlink");

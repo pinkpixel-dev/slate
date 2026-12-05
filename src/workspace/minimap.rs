@@ -21,7 +21,7 @@ const REFRESH_DELAY: Duration = Duration::from_millis(300);
 const MAX_HIGHLIGHT_BYTES: usize = 2 * 1024 * 1024;
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-shift-m", ToggleMinimap, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-shift-m", ToggleMinimap, Some(KEY_CONTEXT))]);
 }
 
 /// One tab's minimap: the lines drawn last time, and its own highlighter
@@ -50,10 +50,9 @@ impl MinimapState {
 pub(super) struct MinimapDrag(f32);
 
 impl Workspace {
-    /// Shown when the setting is on and word wrap is off: wrapped rows aren't
-    /// exposed by Kit, so the viewport box would drift with wrap on.
+    /// Shown whenever the setting is on, word wrap or not.
     pub(super) fn minimap_visible(&self) -> bool {
-        self.settings.show_minimap && !self.settings.word_wrap
+        self.settings.show_minimap
     }
 
     pub(super) fn toggle_minimap(&mut self, _: &ToggleMinimap, _: &mut Window, cx: &mut Context<Self>) {
@@ -78,7 +77,9 @@ impl Workspace {
     }
 
     /// Builds the active tab's minimap if it's showing and out of date, for
-    /// example after switching tabs or themes.
+    /// example after switching tabs or themes. Switching waits out the same
+    /// typing debounce, so Ctrl+Tab over many tabs doesn't start a full parse
+    /// for each one it passes through.
     pub(super) fn ensure_minimap(&mut self, cx: &mut Context<Self>) {
         if !self.minimap_visible() {
             return;
@@ -87,7 +88,14 @@ impl Workspace {
         let minimap = &self.active_buffer().minimap;
         if minimap.stale || minimap.built_for.as_ref() != Some(&key) {
             let id = self.active_buffer().id;
-            self.refresh_minimap(id, Duration::ZERO, cx);
+            self.refresh_minimap(id, REFRESH_DELAY, cx);
+        }
+    }
+
+    /// Stops a debounced rebuild for a tab that is no longer active.
+    pub(super) fn cancel_minimap_refresh(&mut self, id: BufferId) {
+        if let Some(buffer) = self.buffer_mut(id) {
+            buffer.minimap.refresh = None;
         }
     }
 
@@ -107,6 +115,9 @@ impl Workspace {
             }
             // Take the text and the highlighter, then parse off the UI thread.
             let Ok(Some((text, highlighter))) = this.update(cx, |workspace, cx| {
+                if workspace.active_buffer().id != id || !workspace.minimap_visible() {
+                    return None;
+                }
                 let buffer = workspace.buffer_mut(id)?;
                 let highlighter = buffer
                     .minimap
@@ -159,9 +170,16 @@ impl Workspace {
         let buffer = self.active_buffer();
         let editor = buffer.editor.read(cx);
         let line_height = editor.line_height()?;
-        let top = (-editor.scroll_offset().y / line_height).max(0.);
-        let visible = editor.input_bounds().size.height / line_height;
         let total = buffer.minimap.lines.len().max(editor.text().lines_len()) as f32;
+        let (top, visible) = if self.settings.word_wrap {
+            // Wrapped rows aren't exposed by Kit, so stay in the minimap's own
+            // logical rows instead of converting a pixel offset.
+            let rows = editor.visible_row_range()?;
+            (rows.start as f32, rows.len().max(1) as f32)
+        } else {
+            let top = (-editor.scroll_offset().y / line_height).max(0.);
+            (top, editor.input_bounds().size.height / line_height)
+        };
         Some((Viewport { total, top, visible }, line_height))
     }
 

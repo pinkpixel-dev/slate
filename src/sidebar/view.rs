@@ -195,6 +195,16 @@ impl Sidebar {
                 Some(RowKind::File(_)) => (Some(IconName::File), false),
                 _ => (None, true),
             };
+            let git_change = kind.as_ref().and_then(|kind| match kind {
+                RowKind::File(path) | RowKind::Folder(path) => sidebar.upgrade().and_then(|s| s.read(cx).git_change(path)),
+                RowKind::Placeholder => None,
+            });
+            let marker_color = git_change.map(|change| match change.marker {
+                super::git::GitMarker::Modified | super::git::GitMarker::Renamed => theme.warning,
+                super::git::GitMarker::Added | super::git::GitMarker::Untracked => theme.success,
+                super::git::GitMarker::Deleted | super::git::GitMarker::Conflict => theme.danger,
+                super::git::GitMarker::Ignored => theme.muted_foreground,
+            });
 
             let content = h_flex()
                 .id(ElementId::Name(id.clone()))
@@ -209,7 +219,49 @@ impl Sidebar {
                         .small()
                         .text_color(theme.muted_foreground)
                 }))
-                .child(div().truncate().child(entry.item().label.clone()));
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .when_some(marker_color, |this, color| this.text_color(color))
+                        .child(entry.item().label.clone()),
+                )
+                .children(git_change.map(|change| {
+                    if matches!(&kind, Some(RowKind::File(_)))
+                        && let Some(stat) = change
+                            .stat
+                            .filter(|stat| stat.added > 0 || stat.removed > 0)
+                        {
+                            return h_flex()
+                                .flex_shrink_0()
+                                .gap_1()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .when(stat.added > 0, |row| {
+                                    row.child(
+                                        div()
+                                            .text_color(theme.success)
+                                            .child(format!("+{}", stat.added)),
+                                    )
+                                })
+                                .when(stat.removed > 0, |row| {
+                                    row.child(
+                                        div()
+                                            .text_color(theme.danger)
+                                            .child(format!("-{}", stat.removed)),
+                                    )
+                                })
+                                .into_any_element();
+                        }
+                    div()
+                        .flex_shrink_0()
+                        .text_xs()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(marker_color.unwrap_or(theme.muted_foreground))
+                        .child(change.marker.label())
+                        .into_any_element()
+                }));
             // Folders get "Open as Root" on right-click.
             let content = match &kind {
                 Some(RowKind::Folder(dir)) => {

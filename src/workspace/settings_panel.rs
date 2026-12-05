@@ -10,7 +10,8 @@ use gpui_kit::*;
 
 use super::chrome::display_dir;
 use super::{OpenSettings, Workspace};
-use crate::storage::{Settings, TabColorMode};
+use crate::storage::{MenuStyle, Settings, TabColorMode};
+use crate::text_format::{DEFAULT_INDENT_WIDTH, MAX_INDENT_WIDTH, MIN_INDENT_WIDTH};
 use crate::theme::{DEFAULT_THEME_NAME, FontLists, ThemeCatalog};
 
 type FontSelect = Entity<SelectState<SearchableVec<SharedString>>>;
@@ -220,7 +221,30 @@ fn size_field(
     )
 }
 
-fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 3] {
+fn indent_width_field(this: &WeakEntity<Workspace>) -> SettingField<f64> {
+    let get = this.clone();
+    let set = this.clone();
+    SettingField::number_input(
+        NumberFieldOptions {
+            min: MIN_INDENT_WIDTH as f64,
+            max: MAX_INDENT_WIDTH as f64,
+            step: 1.,
+        },
+        move |cx| {
+            current(&get, cx)
+                .indent_width
+                .clamp(MIN_INDENT_WIDTH, MAX_INDENT_WIDTH) as f64
+        },
+        move |width, cx| {
+            let width = width.round() as usize;
+            _ = set.update(cx, |workspace, cx| workspace.set_indent_width(width, cx));
+        },
+    )
+    .default_value(DEFAULT_INDENT_WIDTH as f64)
+}
+
+fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 4] {
+    let indent_width = indent_width_field(this);
     let (get_mode, set_mode) = (this.clone(), this.clone());
     let tab_colors = SettingField::dropdown(
         vec![
@@ -313,11 +337,36 @@ fn general_groups(this: &WeakEntity<Workspace>) -> [SettingGroup; 3] {
     )
     .default_value(true);
 
+    let (get_menu, set_menu) = (this.clone(), this.clone());
+    let menu_style = SettingField::dropdown(
+        vec![("icons".into(), "Icons".into()), ("text".into(), "Text menu".into())],
+        move |cx| match current(&get_menu, cx).menu_style {
+            MenuStyle::Icons => "icons".into(),
+            MenuStyle::Text => "text".into(),
+        },
+        move |mode: SharedString, cx| {
+            let mode = match mode.as_ref() {
+                "text" => MenuStyle::Text,
+                _ => MenuStyle::Icons,
+            };
+            _ = set_menu.update(cx, |workspace, cx| workspace.set_menu_style(mode, cx));
+        },
+    )
+    .default_value("text");
+
     [
         SettingGroup::new()
+            .title("Appearance")
+            .item(SettingItem::new("Title bar menu", menu_style).description("Show icon buttons or a text menu bar")),
+        SettingGroup::new()
             .title("Editor")
+            .item(
+                SettingItem::new("Tab width", indent_width).description(
+                    "Spaces per indentation level and how wide a tab is drawn. Files with their own indentation keep it",
+                ),
+            )
             .item(SettingItem::new("Word wrap", wrap))
-            .item(SettingItem::new("Minimap", minimap).description("Hidden while word wrap is on"))
+            .item(SettingItem::new("Minimap", minimap))
             .item(SettingItem::new("Color swatches", swatches).description("Click one to pick a new color"))
             .item(SettingItem::new("Word completion", complete).description("Press Tab to accept a suggestion"))
             .item(

@@ -3,3 +3,19 @@
 .DS_Store
 DOCS/
 packaging/aur/slate-1.0.1.tar.gz
+.local/
+
+# Scratch files an assistant session drops next to the checkout.
+.unsloth_tool_output/
+
+# CI logs pasted in for triage, and the scratch notes written while reading them.
+CI-Failed.txt
+ci_key_analysis.txt
+
+# Toolchain homes the sandbox sets up inside the checkout.
+.cargo/
+.rustup/
+
+# Test scratch. TMPDIR points here, so the suite writes into the checkout, and it
+# only clears the dirs a run makes for itself — old runs pile up.
+unsloth-tmp/

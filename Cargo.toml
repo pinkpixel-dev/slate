@@ -2,7 +2,7 @@
 name = "slate"
 version = "1.1.0"
 edition = "2024"
-description = "A fast, minimal text editor for Linux, built with GPUI Kit"
+description = "A fast, minimal text editor, built with GPUI Kit"
 license = "Apache-2.0"
 authors = ["Pink Pixel <admin@pinkpixel.dev>"]
 repository = "https://github.com/pinkpixel-dev/slate"
@@ -40,9 +40,21 @@ raw-window-handle = "0.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 url = "2.5"
+
+[target.'cfg(target_os = "linux")'.dependencies]
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 gpui-kit = { version = "0.7.1", features = ["test-support"] }

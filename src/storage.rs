@@ -177,6 +177,12 @@ impl Storage {
         }
     }
 
+    /// Where user preferences live. Tests need it to seed a partial config.
+    #[cfg(test)]
+    pub fn config_dir(&self) -> &Path {
+        &self.config_dir
+    }
+
     pub fn settings_path(&self) -> PathBuf {
         self.config_dir.join("settings.json")
     }
@@ -291,6 +297,26 @@ mod tests {
         let storage = Storage::in_dir(&temp_dir("missing"));
         assert_eq!(storage.load_settings(), Settings::default());
         assert_eq!(storage.load_state(), AppState::default());
+    }
+
+    /// A config written before a setting existed has no key for it. `#[serde(default)]`
+    /// on the container has to fill that from `Settings::default()`, not from the
+    /// field type's `Default` — otherwise a partial file silently zeroes anything
+    /// numeric, like `indent_width`.
+    #[test]
+    fn a_partial_settings_file_fills_from_the_struct_default() {
+        let storage = Storage::in_dir(&temp_dir("partial"));
+        std::fs::create_dir_all(storage.config_dir()).unwrap();
+        std::fs::write(storage.settings_path(), r#"{"word_wrap": true}"#).unwrap();
+
+        let settings = storage.load_settings();
+
+        assert!(settings.word_wrap, "the key that was present is read");
+        assert_eq!(
+            settings.indent_width,
+            DEFAULT_INDENT_WIDTH,
+            "a missing numeric key must not become 0"
+        );
     }
 
     #[test]

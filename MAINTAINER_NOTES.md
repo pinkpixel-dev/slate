@@ -102,5 +102,63 @@ be compiled against a rope whose feature set and line metric it did not ask for.
 
 ---
 
+## Settings defaults: what `#[serde(default)]` actually does
+
+**TL;DR** — adding a setting is safe for existing configs. Flipping one is a behaviour
+change for anyone whose saved file lacks the key. Both are pinned by tests now.
+
+`Settings` carries `#[serde(default)]` at the container level (`src/storage.rs`). That
+fills a missing key from `Settings::default()` — the struct's own impl — not from each
+field type's `Default`. `a_partial_settings_file_fills_from_the_struct_default` covers
+it: a config holding only `{"word_wrap": true}` still gets `indent_width` from
+`DEFAULT_INDENT_WIDTH`, not `0`.
+
+Worth having tested, because the other reading is wrong in a way that would survive.
+If serde filled from field types, every numeric setting would silently become its type's
+zero on a config written before that setting existed. It doesn't — but nothing asserted
+that until 2026-12-04.
+
+### The corollary, which is the part that bites
+
+Because the default lives in `Settings::default()`, changing a default changes behaviour
+for existing users whose saved config predates the key, and leaves alone anyone who
+saved it explicitly. `color_swatches` went `true` → `false` on 2026-12-04 and that is
+the intended effect.
+
+When writing it up, don't claim "fresh installs only" without checking what a saved file
+actually contains. `save_settings` writes the whole struct, so a user who has ever
+toggled *any* setting has a complete file — and one who never has, doesn't.
+
+### Test helper trap
+
+`open_workspace` (`src/workspace/tests.rs`) builds a `Storage::in_dir` over a fresh temp
+dir, so every test starts from `Settings::default()`. Flip a default and tests that were
+quietly relying on the old one break somewhere you weren't looking — not at the assertion
+you'd guess.
+
+This is how the swatch flip surfaced: `colors_are_found_on_open_and_follow_typing` failed
+with `left: []`, because `refresh_colors` early-returns when swatches are off and
+`buffer.colors` stayed empty. Four tests went at once.
+
+Fix pattern, applied in `css_tab`: ask for the feature the way a user would, then park.
+`set_color_swatches` schedules a `background_spawn`, so without a `cx.run_until_parked()`
+immediately after it, `colors` is still empty at the first assert.
+
+---
+
+## Ranking: check the arithmetic before the framing
+
+`layout_swatches` was ranked the top open item on the strength of a comment in the source
+that said "O(V²)". It is O(V²), where V is the viewport row count — 30 to 60. A few
+thousand pointer-chases per paint, against an editor already doing full layout. It should
+have been near the bottom, and it is now written up as deliberately unfixed in
+`OPEN_ITEMS.md`.
+
+The habit to avoid: taking a complexity annotation at face value and ranking on it.
+Substitute the real constant, then decide. `OPEN_ITEMS.md` records the reasoning for that
+one so the next person doesn't re-rank it from stale notes.
+
+---
+
 *Verified against gpui-kit / gpui-component / gpui-base 0.7.1 and the crates.io index on
 2026-12-04. Re-verify the table before trusting it after a gpui-kit bump.*

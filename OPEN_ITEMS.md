@@ -157,15 +157,16 @@ So these do not get re-investigated:
   reads it. Lazy at read time rather than synced at every dirty transition, because
   the dirty flag flips from six files and a missed hook would show up as a stale
   "unsaved" label.
-- **Color swatches defaulted to on.** Now off by default (`src/storage.rs:66`). The
+- **Color swatches defaulted to on.** Now off by default (`src/storage.rs`). The
   scan it schedules ran on every text change whether or not the file had color
-  values, so non-web files paid for it and never saw a swatch. Existing saved
-  settings are respected; only fresh installs and configs that never mentioned
-  swatches change.
+  values, so non-web files paid for it and never saw a swatch. `swatches_start_off_
+  and_the_toggle_catches_up` pins the new default and that toggling reaches text
+  that was already open. See `MAINTAINER_NOTES.md` for what the flip does to
+  existing saved configs.
 - **`layout_swatches` scanning from the document start.** Already bounded by a
   `partition_point` before this session; see item 6 above for what remains.
 
 ---
 
-*192 tests pass as of 2026-12-04. Re-run `cargo test` and `cargo clippy
+*193 tests pass as of 2026-12-04. Re-run `cargo test` and `cargo clippy
 --all-targets` before acting on the line numbers here.*

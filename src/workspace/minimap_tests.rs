@@ -8,11 +8,20 @@ use super::Workspace;
 use super::tests::{open_file, open_workspace, press, test_dir};
 use crate::storage::Storage;
 
-fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle) {
-    cx.executor().advance_clock(Duration::from_millis(400));
-    cx.run_until_parked();
-    cx.update_window(handle, |_, window, cx| window.render_frame(cx)).unwrap();
-    cx.run_until_parked();
+fn settle(cx: &mut TestAppContext, handle: AnyWindowHandle, workspace: &Entity<Workspace>) {
+    // The refresh task waits out the debounce, then parses off the UI thread.
+    // Poll for the result instead of trusting a fixed clock advance: on some
+    // platforms the background parse lands after run_until_parked returns.
+    for _ in 0..20 {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+        cx.update_window(handle, |_, window, cx| window.render_frame(cx)).unwrap();
+        cx.run_until_parked();
+        let built = cx.update(|cx| workspace.read(cx).active_buffer().minimap.lines().len());
+        if built > 0 {
+            return;
+        }
+    }
 }
 
 fn long_rust_file(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
@@ -28,7 +37,7 @@ fn the_minimap_draws_every_line_with_syntax_colors(cx: &mut TestAppContext) {
     let (dir, path) = long_rust_file("minimap-lines");
     let (handle, workspace) = open_workspace(cx, &dir);
     open_file(cx, handle, &workspace, &path);
-    settle(cx, handle);
+    settle(cx, handle, &workspace);
 
     cx.update(|cx| {
         let workspace = workspace.read(cx);
@@ -54,7 +63,7 @@ fn the_minimap_builds_with_word_wrap_on(cx: &mut TestAppContext) {
 
     let (handle, workspace) = open_workspace(cx, &dir);
     open_file(cx, handle, &workspace, &path);
-    settle(cx, handle);
+    settle(cx, handle, &workspace);
 
     cx.update(|cx| {
         let workspace = workspace.read(cx);
@@ -68,7 +77,7 @@ fn clicking_the_minimap_scrolls_the_editor(cx: &mut TestAppContext) {
     let (dir, path) = long_rust_file("minimap-click");
     let (handle, workspace) = open_workspace(cx, &dir);
     open_file(cx, handle, &workspace, &path);
-    settle(cx, handle);
+    settle(cx, handle, &workspace);
 
     let scrolled = |cx: &mut TestAppContext| {
         cx.update(|cx| workspace.read(cx).active_buffer().editor.read(cx).scroll_offset().y)
@@ -87,7 +96,7 @@ fn clicking_the_minimap_scrolls_the_editor(cx: &mut TestAppContext) {
             workspace.on_minimap_down(&event, cx);
         })
     });
-    settle(cx, handle);
+    settle(cx, handle, &workspace);
     assert!(scrolled(cx) < gpui_kit::px(0.), "clicking below the box scrolls down");
 }
 

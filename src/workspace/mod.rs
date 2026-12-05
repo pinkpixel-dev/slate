@@ -117,21 +117,21 @@ const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-n", NewFile, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-o", Open, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-s", Save, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-shift-s", SaveAs, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-w", CloseTab, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-shift-t", ReopenClosedTab, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-n", NewFile, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-o", Open, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-s", Save, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-shift-s", SaveAs, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-w", CloseTab, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-shift-t", ReopenClosedTab, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-tab", NextTab, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-pagedown", NextTab, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-pagedown", NextTab, Some(KEY_CONTEXT)),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-pageup", PreviousTab, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-q", Quit, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-pageup", PreviousTab, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-q", Quit, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-z", ToggleWordWrap, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-b", Build, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-shift-o", OpenFolder, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-,", OpenSettings, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-b", Build, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-shift-o", OpenFolder, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-,", OpenSettings, Some(KEY_CONTEXT)),
     ]);
     find_bar::init(cx);
     palette::init(cx);

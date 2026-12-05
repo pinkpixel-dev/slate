@@ -21,7 +21,7 @@ const REFRESH_DELAY: Duration = Duration::from_millis(300);
 const MAX_HIGHLIGHT_BYTES: usize = 2 * 1024 * 1024;
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-shift-m", ToggleMinimap, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-shift-m", ToggleMinimap, Some(KEY_CONTEXT))]);
 }
 
 /// One tab's minimap: the lines drawn last time, and its own highlighter

@@ -34,15 +34,15 @@ const WHEEL_PIXELS_PER_LINE: f32 = 40.;
 
 pub(super) fn init(cx: &mut App) {
     cx.bind_keys([
-        KeyBinding::new("ctrl-shift-d", DuplicateLine, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-shift-d", DuplicateLine, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-up", MoveLineUp, Some(KEY_CONTEXT)),
         KeyBinding::new("alt-down", MoveLineDown, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-/", ToggleComment, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-j", JoinLines, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-=", ZoomIn, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-+", ZoomIn, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl--", ZoomOut, Some(KEY_CONTEXT)),
-        KeyBinding::new("ctrl-0", ResetZoom, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-/", ToggleComment, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-j", JoinLines, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-=", ZoomIn, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-+", ZoomIn, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary--", ZoomOut, Some(KEY_CONTEXT)),
+        KeyBinding::new("secondary-0", ResetZoom, Some(KEY_CONTEXT)),
     ]);
 }
 

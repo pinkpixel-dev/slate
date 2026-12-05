@@ -102,7 +102,7 @@ fn new_file_opens_a_numbered_tab(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("new-tab"));
 
     type_text(cx, handle, "first");
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
 
     assert!(!has_dialog(cx, handle), "a new tab never needs to ask");
     assert_eq!(tab_names(cx, &workspace), ["Untitled", "Untitled 2"]);
@@ -117,7 +117,7 @@ fn closing_an_unsaved_tab_asks_and_cancel_keeps_it(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("close-cancel"));
 
     type_text(cx, handle, "hello");
-    press(cx, handle, "ctrl-w");
+    press(cx, handle, "secondary-w");
     assert!(has_dialog(cx, handle));
 
     click(cx, handle, "dialog-cancel");
@@ -134,7 +134,7 @@ fn discarding_the_last_tab_leaves_a_fresh_one(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("close-discard"));
 
     type_text(cx, handle, "scratch");
-    press(cx, handle, "ctrl-w");
+    press(cx, handle, "secondary-w");
     click(cx, handle, "dialog-discard");
 
     assert!(window_is_open(cx, handle));
@@ -147,10 +147,10 @@ fn quitting_asks_about_each_unsaved_tab(cx: &mut TestAppContext) {
     let (handle, _workspace) = open_workspace(cx, &test_dir("quit-two"));
 
     type_text(cx, handle, "one");
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
     type_text(cx, handle, "two");
 
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
     assert!(has_dialog(cx, handle), "first unsaved tab");
     click(cx, handle, "dialog-discard");
     assert!(has_dialog(cx, handle), "second unsaved tab");
@@ -165,7 +165,7 @@ fn quitting_without_edits_closes_right_away(cx: &mut TestAppContext) {
 
     cx.update_window(handle, |_, window, cx| window.render_frame(cx))
         .unwrap();
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
 
     assert!(!window_is_open(cx, handle));
 }
@@ -231,8 +231,8 @@ fn tab_colors_are_saved_per_file(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn dragging_a_tab_reorders_without_changing_the_active_one(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("reorder"));
-    press(cx, handle, "ctrl-n");
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
+    press(cx, handle, "secondary-n");
     assert_eq!(tab_names(cx, &workspace), ["Untitled", "Untitled 2", "Untitled 3"]);
 
     cx.update_window(handle, |_, window, cx| {
@@ -363,7 +363,7 @@ fn ctrl_comma_opens_settings_and_escape_closes_them(cx: &mut TestAppContext) {
             .unwrap()
     };
 
-    press(cx, handle, "ctrl-,");
+    press(cx, handle, "secondary-,");
     assert!(has_sheet(cx));
     press(cx, handle, "escape");
     assert!(!has_sheet(cx));
@@ -393,7 +393,7 @@ fn with_a_font_list_open_the_first_x_click_closes_the_list(cx: &mut TestAppConte
         cx.run_until_parked();
     };
 
-    press(cx, handle, "ctrl-,");
+    press(cx, handle, "secondary-,");
     settle(cx, handle);
     cx.update_window(handle, |_, window, cx| {
         let picker = workspace.read(cx).font_pickers.as_ref().unwrap().editor.clone();
@@ -438,8 +438,8 @@ fn switching_themes_changes_syntax_and_palette_colors(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn tab_colors_follow_the_mode_and_a_picked_color_wins(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("tab-modes"));
-    press(cx, handle, "ctrl-n");
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
+    press(cx, handle, "secondary-n");
     let colors = |cx: &mut TestAppContext| {
         cx.update(|cx| {
             let workspace = workspace.read(cx);

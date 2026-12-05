@@ -9,7 +9,7 @@ use super::{KEY_CONTEXT, Workspace};
 actions!(slate, [TogglePreview]);
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-shift-v", TogglePreview, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-shift-v", TogglePreview, Some(KEY_CONTEXT))]);
 }
 
 impl Workspace {

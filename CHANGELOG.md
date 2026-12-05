@@ -7,6 +7,7 @@
 - Slate now runs on macOS, Windows, and X11 Linux, not just Wayland. Config and state go to the right place on each system: the XDG directories on Linux and BSD, `Application Support` on macOS, and `%APPDATA%` / `%LOCALAPPDATA%` on Windows
 - The single-instance handoff works on Windows too, through a named pipe instead of a Unix socket, so `slate notes.txt` still opens a tab in the running window
 - Saves stay atomic on every platform. On Windows, the temp-file-and-rename path keeps permissions and detects hard links, and the title bar no longer treats menu clicks as window drags
+- Shortcut chords now use gpui's `secondary-` modifier, so the key that means "the platform's command key" is `Cmd` on macOS and `Ctrl` on Linux and Windows. Previously every chord was spelled `ctrl-`, which is what a Wayland-only Slate had reason to do. `Ctrl+Tab` and `Ctrl+Shift+Tab` stay on `Ctrl` everywhere, because macOS gives `Cmd+Tab` to the window manager
 
 ### 🛠️ Build
 

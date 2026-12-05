@@ -25,7 +25,7 @@ fn find_open(cx: &mut TestAppContext, workspace: &Entity<Workspace>) -> bool {
 fn workspace_with(cx: &mut TestAppContext, name: &str, text: &str) -> (AnyWindowHandle, Entity<Workspace>) {
     let (handle, workspace) = open_workspace(cx, &test_dir(name));
     type_text(cx, handle, text);
-    press(cx, handle, "ctrl-home");
+    press(cx, handle, "secondary-home");
     (handle, workspace)
 }
 
@@ -33,7 +33,7 @@ fn workspace_with(cx: &mut TestAppContext, name: &str, text: &str) -> (AnyWindow
 fn ctrl_f_finds_and_steps_through_matches(cx: &mut TestAppContext) {
     let (handle, workspace) = workspace_with(cx, "find-steps", "foo bar\nFoo baz\nfoo");
 
-    press(cx, handle, "ctrl-f");
+    press(cx, handle, "secondary-f");
     assert!(find_open(cx, &workspace));
     type_text(cx, handle, "foo");
     assert_eq!(match_label(cx, &workspace).as_deref(), Some("1 of 3"));
@@ -62,7 +62,7 @@ fn the_search_starts_at_the_cursor_and_is_seeded_from_the_selection(cx: &mut Tes
         let editor = workspace.read(cx).active_buffer().editor.clone();
         editor.update(cx, |state, cx| state.set_selected_range(12..15, cx));
     });
-    press(cx, handle, "ctrl-f");
+    press(cx, handle, "secondary-f");
 
     let query = cx.update(|cx| workspace.read(cx).find.query.read(cx).value().to_string());
     assert_eq!(query, "two");
@@ -73,7 +73,7 @@ fn the_search_starts_at_the_cursor_and_is_seeded_from_the_selection(cx: &mut Tes
 fn match_case_narrows_the_results(cx: &mut TestAppContext) {
     let (handle, workspace) = workspace_with(cx, "find-case", "Slate slate SLATE");
 
-    press(cx, handle, "ctrl-f");
+    press(cx, handle, "secondary-f");
     type_text(cx, handle, "slate");
     assert_eq!(match_label(cx, &workspace).as_deref(), Some("1 of 3"));
 
@@ -88,7 +88,7 @@ fn match_case_narrows_the_results(cx: &mut TestAppContext) {
 fn replace_one_then_replace_all(cx: &mut TestAppContext) {
     let (handle, workspace) = workspace_with(cx, "find-replace", "cat cat cat");
 
-    press(cx, handle, "ctrl-h");
+    press(cx, handle, "secondary-h");
     type_text(cx, handle, "cat");
     press(cx, handle, "tab");
     type_text(cx, handle, "dog");
@@ -111,7 +111,7 @@ fn switching_tabs_moves_the_search_to_the_new_tab(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &dir);
     type_text(cx, handle, "apple pie");
 
-    press(cx, handle, "ctrl-f");
+    press(cx, handle, "secondary-f");
     type_text(cx, handle, "apple");
     assert_eq!(match_label(cx, &workspace).as_deref(), Some("1 of 1"));
 

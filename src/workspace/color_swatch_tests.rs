@@ -81,7 +81,7 @@ fn colors_are_found_on_open_and_follow_typing(cx: &mut TestAppContext) {
     let (handle, workspace) = css_tab(cx, "swatch-scan", "a { color: #42a4cf; }\n");
     assert_eq!(found(cx, &workspace), ["#42a4cf"]);
 
-    press(cx, handle, "ctrl-end");
+    press(cx, handle, "secondary-end");
     type_text(cx, handle, "b { background: rgb(0 0 0 / 50%); }");
     assert_eq!(found(cx, &workspace), ["#42a4cf", "rgb(0 0 0 / 50%)"]);
 }
@@ -93,7 +93,7 @@ fn applying_a_color_keeps_the_format_and_undoes_in_one_step(cx: &mut TestAppCont
     assert_eq!(editor_text(cx, &workspace), "a { color: #F00; border: 1px solid #fff; }\n");
     assert_eq!(found(cx, &workspace), ["#F00", "#fff"], "the new value is picked up again");
 
-    press(cx, handle, "ctrl-z");
+    press(cx, handle, "secondary-z");
     assert_eq!(editor_text(cx, &workspace), "a { color: #ABC; border: 1px solid #fff; }\n");
 }
 
@@ -116,7 +116,7 @@ fn edit_color_opens_the_picker_only_on_a_color(cx: &mut TestAppContext) {
         cx.run_until_parked();
     };
 
-    press(cx, handle, "ctrl-home");
+    press(cx, handle, "secondary-home");
     edit_color(cx);
     assert!(!has_dialog(cx), "the cursor isn't on a color");
 
@@ -155,7 +155,7 @@ fn swatches_sit_after_visible_lines_only(cx: &mut TestAppContext) {
     assert!(first.origin.x > line_end.origin.x, "past the end of the line");
     assert!(first.origin.y >= line_end.origin.y && first.origin.y < line_end.origin.y + line_height);
 
-    press(cx, handle, "ctrl-end");
+    press(cx, handle, "secondary-end");
     cx.update_window(handle, |_, window, cx| window.render_frame(cx)).unwrap();
     let (swatches, _, _) = rows(cx);
     let text = editor_text(cx, &workspace);

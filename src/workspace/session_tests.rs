@@ -65,13 +65,13 @@ fn quitting_keeps_every_tab_and_unsaved_edit_for_next_launch(cx: &mut TestAppCon
     restore(cx, handle, &workspace);
     type_text(cx, handle, "scratch");
     open_file(cx, handle, &workspace, &edited);
-    press(cx, handle, "ctrl-end");
+    press(cx, handle, "secondary-end");
     type_text(cx, handle, "more");
     open_file(cx, handle, &workspace, &clean);
     cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.show_folder(dir.clone(), cx)));
-    press(cx, handle, "ctrl-pageup");
+    press(cx, handle, "secondary-pageup");
 
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
     assert!(
         cx.update_window(handle, |_, _, _| ()).is_err(),
         "quitting closes right away, without asking, while restore is on"
@@ -130,7 +130,7 @@ fn a_launch_with_files_leaves_the_saved_session_alone(cx: &mut TestAppContext) {
     // No `restore_session` call: this is `slate somefile`.
     let (handle, _) = open_workspace(cx, &dir);
     type_text(cx, handle, "other work");
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
     assert!(has_dialog(cx, handle), "without restore, quitting asks as usual");
     assert_eq!(storage.load_session(), saved);
 }
@@ -149,6 +149,6 @@ fn turning_restore_off_forgets_the_session_and_brings_back_the_prompt(cx: &mut T
     assert!(!session_path.exists());
     assert!(!Storage::in_dir(&dir).load_settings().restore_session);
 
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
     assert!(has_dialog(cx, handle));
 }

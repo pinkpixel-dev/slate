@@ -30,16 +30,16 @@ fn ctrl_shift_t_reopens_closed_files_newest_first(cx: &mut TestAppContext) {
     for file in [&a, &b, &c] {
         open_file(cx, handle, &workspace, file);
     }
-    press(cx, handle, "ctrl-w"); // c
-    press(cx, handle, "ctrl-w"); // b
+    press(cx, handle, "secondary-w"); // c
+    press(cx, handle, "secondary-w"); // b
     std::fs::remove_file(&b).unwrap();
-    press(cx, handle, "ctrl-w"); // a, which leaves a fresh untitled tab
+    press(cx, handle, "secondary-w"); // a, which leaves a fresh untitled tab
 
-    press(cx, handle, "ctrl-shift-t");
+    press(cx, handle, "secondary-shift-t");
     assert_eq!(tab_names(cx, &workspace), ["a.txt"], "reuses the empty tab");
-    press(cx, handle, "ctrl-shift-t");
+    press(cx, handle, "secondary-shift-t");
     assert_eq!(tab_names(cx, &workspace), ["a.txt", "c.txt"], "b.txt is gone from disk, so it's skipped");
-    press(cx, handle, "ctrl-shift-t");
+    press(cx, handle, "secondary-shift-t");
     assert_eq!(tab_names(cx, &workspace), ["a.txt", "c.txt"], "nothing left to reopen");
 }
 
@@ -55,7 +55,7 @@ fn find_in_files_opens_the_match_at_its_line(cx: &mut TestAppContext) {
     cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.show_folder(project.clone(), cx)));
     cx.run_until_parked();
 
-    press(cx, handle, "ctrl-shift-f");
+    press(cx, handle, "secondary-shift-f");
     assert!(dialog_open(cx, handle));
     type_text(cx, handle, "needle");
     cx.executor().advance_clock(Duration::from_millis(300));
@@ -74,7 +74,7 @@ fn find_in_files_opens_the_match_at_its_line(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn find_in_files_needs_somewhere_to_look(cx: &mut TestAppContext) {
     let (handle, _) = open_workspace(cx, &test_dir("find-in-files-none"));
-    press(cx, handle, "ctrl-shift-f");
+    press(cx, handle, "secondary-shift-f");
     assert!(!dialog_open(cx, handle));
 }
 

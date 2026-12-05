@@ -13,7 +13,7 @@ fn long_text() -> String {
 /// Which buffer line Down lands on from the start of the long first line.
 /// With wrap on, Down stays inside line 0; with wrap off it reaches line 1.
 fn line_after_down(cx: &mut TestAppContext, handle: AnyWindowHandle, workspace: &Entity<Workspace>) -> u32 {
-    press(cx, handle, "ctrl-home");
+    press(cx, handle, "secondary-home");
     cx.update_window(handle, |_, window, cx| window.render_frame(cx)).unwrap();
     press(cx, handle, "down");
     cx.update(|cx| workspace.read(cx).active_buffer().editor.read(cx).cursor_position().line)
@@ -31,7 +31,7 @@ fn alt_z_wraps_every_tab_and_is_saved(cx: &mut TestAppContext) {
     assert!(Storage::in_dir(&dir).load_settings().word_wrap);
 
     // New tabs start with the current setting.
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
     type_text(cx, handle, &long_text());
     assert_eq!(line_after_down(cx, handle, &workspace), 0);
 

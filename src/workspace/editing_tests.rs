@@ -78,9 +78,9 @@ fn rust_tab(cx: &mut TestAppContext, name: &str, text: &str) -> (AnyWindowHandle
 fn line_shortcuts_duplicate_move_and_undo(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("line-ops"));
     type_text(cx, handle, "a\nb\nc");
-    press(cx, handle, "ctrl-home");
+    press(cx, handle, "secondary-home");
 
-    press(cx, handle, "ctrl-shift-d");
+    press(cx, handle, "secondary-shift-d");
     assert_eq!(editor_text(cx, &workspace), "a\na\nb\nc");
     assert_eq!(cursor_line(cx, &workspace), 1, "the cursor follows the copy");
 
@@ -90,7 +90,7 @@ fn line_shortcuts_duplicate_move_and_undo(cx: &mut TestAppContext) {
     press(cx, handle, "alt-up");
     assert_eq!(editor_text(cx, &workspace), "a\nb\na\nc");
 
-    press(cx, handle, "ctrl-z");
+    press(cx, handle, "secondary-z");
     assert_eq!(editor_text(cx, &workspace), "a\nb\nc\na", "each move is one undo step");
     assert!(cx.update(|cx| workspace.read(cx).active_buffer().document.is_dirty()));
 }
@@ -98,15 +98,15 @@ fn line_shortcuts_duplicate_move_and_undo(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn ctrl_slash_toggles_comments_for_the_language(cx: &mut TestAppContext) {
     let (handle, workspace) = rust_tab(cx, "comment", "let x = 1;\n");
-    press(cx, handle, "ctrl-/");
+    press(cx, handle, "secondary-/");
     assert_eq!(editor_text(cx, &workspace), "// let x = 1;\n");
-    press(cx, handle, "ctrl-/");
+    press(cx, handle, "secondary-/");
     assert_eq!(editor_text(cx, &workspace), "let x = 1;\n");
 
     // Plain text has no comment syntax, so nothing happens.
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
     type_text(cx, handle, "plain");
-    press(cx, handle, "ctrl-/");
+    press(cx, handle, "secondary-/");
     assert_eq!(editor_text(cx, &workspace), "plain");
 }
 
@@ -114,8 +114,8 @@ fn ctrl_slash_toggles_comments_for_the_language(cx: &mut TestAppContext) {
 fn line_shortcuts_stay_out_of_the_find_bar(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("line-ops-find"));
     type_text(cx, handle, "one\ntwo");
-    press(cx, handle, "ctrl-f");
-    press(cx, handle, "ctrl-shift-d");
+    press(cx, handle, "secondary-f");
+    press(cx, handle, "secondary-shift-d");
     press(cx, handle, "alt-up");
     assert_eq!(editor_text(cx, &workspace), "one\ntwo");
 }
@@ -125,19 +125,19 @@ fn ctrl_g_jumps_to_a_line(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("go-to-line"));
     type_text(cx, handle, "1\n2\n3\n4\n5");
 
-    press(cx, handle, "ctrl-g");
+    press(cx, handle, "secondary-g");
     assert!(dialog_open(cx, handle));
     type_text(cx, handle, "nope");
     press(cx, handle, "enter");
     assert!(dialog_open(cx, handle), "not a line number, so it stays open");
 
-    press(cx, handle, "ctrl-a");
+    press(cx, handle, "secondary-a");
     type_text(cx, handle, "3");
     press(cx, handle, "enter");
     assert!(!dialog_open(cx, handle));
     assert_eq!(cursor_line(cx, &workspace), 2);
 
-    press(cx, handle, "ctrl-g");
+    press(cx, handle, "secondary-g");
     type_text(cx, handle, "99");
     press(cx, handle, "enter");
     assert_eq!(cursor_line(cx, &workspace), 4, "past the end lands on the last line");
@@ -149,10 +149,10 @@ fn zoom_changes_the_editor_font_without_saving_it(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &dir);
     let base = editor_font_size(cx);
 
-    press(cx, handle, "ctrl-=");
-    press(cx, handle, "ctrl-=");
+    press(cx, handle, "secondary-=");
+    press(cx, handle, "secondary-=");
     assert_eq!(editor_font_size(cx), base + 2.);
-    press(cx, handle, "ctrl--");
+    press(cx, handle, "secondary--");
     assert_eq!(editor_font_size(cx), base + 1.);
 
     // Changing the theme keeps the zoom.
@@ -165,7 +165,7 @@ fn zoom_changes_the_editor_font_without_saving_it(cx: &mut TestAppContext) {
     let saved = std::fs::read_to_string(crate::storage::Storage::in_dir(&dir).settings_path()).unwrap();
     assert!(!saved.contains("zoom"));
 
-    press(cx, handle, "ctrl-0");
+    press(cx, handle, "secondary-0");
     assert_eq!(editor_font_size(cx), base);
 }
 
@@ -201,7 +201,7 @@ fn quick_open_finds_a_file_in_the_folder(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
 
-    press(cx, handle, "ctrl-p");
+    press(cx, handle, "secondary-p");
     assert!(dialog_open(cx, handle));
     assert_eq!(cx.update(|cx| workspace.read(cx).quick_open.matches.len()), 3);
 
@@ -218,7 +218,7 @@ fn quick_open_finds_a_file_in_the_folder(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn quick_open_needs_somewhere_to_look(cx: &mut TestAppContext) {
     let (handle, _) = open_workspace(cx, &test_dir("quick-open-none"));
-    press(cx, handle, "ctrl-p");
+    press(cx, handle, "secondary-p");
     assert!(!dialog_open(cx, handle));
 }
 
@@ -237,7 +237,7 @@ fn crlf_files_stay_crlf_and_can_be_switched(cx: &mut TestAppContext) {
     );
 
     type_text(cx, handle, "zero\n");
-    press(cx, handle, "ctrl-s");
+    press(cx, handle, "secondary-s");
     assert_eq!(std::fs::read(&file).unwrap(), b"zero\r\none\r\ntwo\r\n");
 
     cx.update_window(handle, |_, window, cx| {
@@ -245,7 +245,7 @@ fn crlf_files_stay_crlf_and_can_be_switched(cx: &mut TestAppContext) {
     })
     .unwrap();
     assert!(cx.update(|cx| workspace.read(cx).active_buffer().document.is_dirty()));
-    press(cx, handle, "ctrl-s");
+    press(cx, handle, "secondary-s");
     assert_eq!(std::fs::read(&file).unwrap(), b"zero\none\ntwo\n");
 }
 
@@ -330,7 +330,7 @@ fn tab_indents_when_word_completion_is_off(cx: &mut TestAppContext) {
 fn word_completion_falls_back_to_other_tabs(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("word-complete-tabs"));
     type_text(cx, handle, "counter_value = 1");
-    press(cx, handle, "ctrl-n");
+    press(cx, handle, "secondary-n");
     type_text(cx, handle, "cou");
     wait_for_suggestion(cx);
     press(cx, handle, "tab");
@@ -341,9 +341,9 @@ fn word_completion_falls_back_to_other_tabs(cx: &mut TestAppContext) {
 fn ctrl_j_joins_lines(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("join-lines"));
     type_text(cx, handle, "one\n    two\nthree");
-    press(cx, handle, "ctrl-home");
-    press(cx, handle, "ctrl-j");
+    press(cx, handle, "secondary-home");
+    press(cx, handle, "secondary-j");
     assert_eq!(editor_text(cx, &workspace), "one two\nthree");
-    press(cx, handle, "ctrl-z");
+    press(cx, handle, "secondary-z");
     assert_eq!(editor_text(cx, &workspace), "one\n    two\nthree", "one undo step");
 }

@@ -27,7 +27,7 @@ actions!(slate, [ToggleCommandPalette]);
 const PALETTE_WIDTH: f32 = 520.;
 
 pub(super) fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("ctrl-shift-p", ToggleCommandPalette, Some(KEY_CONTEXT))]);
+    cx.bind_keys([KeyBinding::new("secondary-shift-p", ToggleCommandPalette, Some(KEY_CONTEXT))]);
 }
 
 /// One palette entry: a label and the workspace action it runs.

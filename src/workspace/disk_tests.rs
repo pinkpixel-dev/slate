@@ -57,7 +57,7 @@ fn a_clean_tab_reloads_quietly(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn unsaved_edits_ask_and_keep_mine_keeps_them(cx: &mut TestAppContext) {
     let (handle, workspace, path) = setup(cx, "disk-keep", "one\n");
-    press(cx, handle, "ctrl-end");
+    press(cx, handle, "secondary-end");
     type_text(cx, handle, "mine");
     write_externally(&path, "theirs\n");
     notice(cx, handle, &workspace, &path);
@@ -86,7 +86,7 @@ fn reload_replaces_unsaved_edits_with_the_disk_version(cx: &mut TestAppContext) 
 fn our_own_save_is_not_an_outside_change(cx: &mut TestAppContext) {
     let (handle, workspace, path) = setup(cx, "disk-own-save", "one\n");
     type_text(cx, handle, "edit ");
-    press(cx, handle, "ctrl-s");
+    press(cx, handle, "secondary-s");
     type_text(cx, handle, "more ");
     notice(cx, handle, &workspace, &path);
     assert_eq!(active(cx, &workspace), ("edit more one\n".into(), true, false));
@@ -99,7 +99,7 @@ fn a_deleted_file_keeps_its_tab_as_unsaved(cx: &mut TestAppContext) {
     notice(cx, handle, &workspace, &path);
     assert_eq!(active(cx, &workspace), ("keep me\n".into(), true, false));
 
-    press(cx, handle, "ctrl-s");
+    press(cx, handle, "secondary-s");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep me\n", "saving puts it back");
 }
 
@@ -111,7 +111,7 @@ fn restoring_edits_to_a_changed_file_shows_the_bar(cx: &mut TestAppContext) {
     })
     .unwrap();
     type_text(cx, handle, "mine ");
-    press(cx, handle, "ctrl-q");
+    press(cx, handle, "secondary-q");
 
     write_externally(&path, "theirs\n");
     let storage = crate::storage::Storage::in_dir(path.parent().unwrap());
@@ -132,7 +132,7 @@ fn restoring_edits_to_a_changed_file_shows_the_bar(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn compare_opens_a_read_only_diff_tab_that_closes_quietly(cx: &mut TestAppContext) {
     let (handle, workspace, path) = setup(cx, "disk-compare", "one\n");
-    press(cx, handle, "ctrl-end");
+    press(cx, handle, "secondary-end");
     type_text(cx, handle, "mine");
     write_externally(&path, "theirs\n");
     notice(cx, handle, &workspace, &path);
@@ -154,7 +154,7 @@ fn compare_opens_a_read_only_diff_tab_that_closes_quietly(cx: &mut TestAppContex
     // Read-only, so typing doesn't make it unsaved and closing doesn't ask.
     type_text(cx, handle, "x");
     assert!(!active(cx, &workspace).1);
-    press(cx, handle, "ctrl-w");
+    press(cx, handle, "secondary-w");
     let names: Vec<String> = cx.update(|cx| {
         workspace.read(cx).buffers.iter().map(|buffer| buffer.document.display_name()).collect()
     });

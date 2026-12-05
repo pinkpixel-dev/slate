@@ -105,7 +105,7 @@ fn ctrl_shift_m_toggles_it_and_word_wrap_leaves_it_visible(cx: &mut TestAppConte
     press(cx, handle, "alt-z");
     assert!(visible(cx, &workspace));
 
-    press(cx, handle, "ctrl-shift-m");
+    press(cx, handle, "secondary-shift-m");
     assert!(!visible(cx, &workspace));
     assert!(!Storage::in_dir(&dir).load_settings().show_minimap);
 }

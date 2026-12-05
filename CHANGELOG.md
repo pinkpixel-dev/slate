@@ -19,7 +19,7 @@
 
 ### 🧹 Lint
 
-- `cargo clippy --all-targets` is clean. The three pre-existing warnings are fixed: the needless borrow in the single-instance encode path, the `THEME_CYCLE` cache type (now a small `ThemeCycle` struct), and `Buffer::new`'s argument count (now takes a `BufferParams` struct)
+- `cargo clippy --all-targets` is clean. The `THEME_CYCLE` cache type is now a small `ThemeCycle` struct, and `Buffer::new`'s argument count is fixed (now takes a `BufferParams` struct). The single-instance encode path keeps its borrow: `path_bytes` returns `Vec<u8>` on every platform, so `&path_bytes(path)` is required on Windows and clippy does not call it needless there
 
 ### 🎛️ Title bar
 
@@ -49,6 +49,7 @@
 
 - The minimap stays visible when word wrap is on instead of disappearing. With wrap on, its viewport box follows logical lines, since the editor doesn't expose wrapped rows
 - On macOS, `Cmd+Home`, `Cmd+End`, `Cmd+Shift+Home` and `Cmd+Shift+End` now move the cursor/selection like their `Ctrl` counterparts do on Linux and Windows. gpui-base only installs the `ctrl-` spellings off macOS, so these chords were dead on Mac and tests that press them (via the platform-neutral `secondary-` chords) saw the cursor stay at the end
+- The Windows build is green again. The clippy pass that dropped the borrow in the single-instance encode path had broken Windows, where `path_bytes` returns `Vec<u8>`; `path_bytes` now returns `Vec<u8>` on Unix as well, so the borrow is correct on every platform
 
 ### 📦 Packaging
 

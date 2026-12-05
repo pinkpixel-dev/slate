@@ -57,7 +57,7 @@ fn encode(request: &Request) -> Vec<u8> {
     let mut message = request.token.clone().unwrap_or_default().into_bytes();
     message.push(0);
     for path in &request.paths {
-        message.extend_from_slice(path_bytes(path));
+        message.extend_from_slice(&path_bytes(path));
         message.push(0);
     }
     message
@@ -77,9 +77,9 @@ fn decode(message: &[u8]) -> Request {
 }
 
 #[cfg(unix)]
-fn path_bytes(path: &Path) -> &[u8] {
+fn path_bytes(path: &Path) -> Vec<u8> {
     use std::os::unix::ffi::OsStrExt as _;
-    path.as_os_str().as_bytes()
+    path.as_os_str().as_bytes().to_vec()
 }
 
 #[cfg(unix)]

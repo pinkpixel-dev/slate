@@ -75,11 +75,11 @@ the swatch-default, aria-label, or debounce work:
 
 | Where | Warning | Fix |
 | --- | --- | --- |
-| `src/single_instance.rs:60` | needless borrow | pass `path_bytes(path)` without the `&` |
+| `src/single_instance.rs:60` | needless borrow (a Unix-only view) | the borrow is required on Windows, where `path_bytes` returns `Vec<u8>`; `path_bytes` now returns `Vec<u8>` on every platform, so `&path_bytes(path)` is correct everywhere and clippy stays quiet on Linux |
 | `src/tab_color.rs:41` | very complex type | the `THEME_CYCLE` cache tuple is now a `ThemeCycle` struct |
 | `src/workspace/buffer.rs:107` | too many arguments (8/7) — `Buffer::new` | `Buffer::new` now takes `(id, BufferParams, window, cx)`; `BufferParams` groups document, text, indent width, show-whitespace, and word-wrap |
 
-All three were cosmetic and none were in the hot paths. The `BufferParams` struct was
+The `BufferParams` struct was
 introduced at the one construction site (`push_buffer`); there were no other call
 sites to touch.
 

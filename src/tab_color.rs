@@ -33,13 +33,19 @@ const CYCLE_SYNTAX: [&str; 10] = [
     "constructor",
 ];
 
+/// One cached theme cycle: the theme it was built from (held as
+/// `Arc<dyn Any>` so its address can be compared), and the cycle itself.
+struct ThemeCycle {
+    theme: std::sync::Arc<dyn std::any::Any>,
+    cycle: Rc<Vec<Hsla>>,
+}
+
 thread_local! {
     /// The last cycle built on this thread, keyed by the active highlight
     /// theme. Building it does ten style lookups, and the tab strip asks for
     /// it once per tab per frame. Holding the Arc keeps its address from being
     /// reused while it is the cache key.
-    static THEME_CYCLE: RefCell<Option<(std::sync::Arc<dyn std::any::Any>, Rc<Vec<Hsla>>)>> =
-        const { RefCell::new(None) };
+    static THEME_CYCLE: RefCell<Option<ThemeCycle>> = const { RefCell::new(None) };
 }
 
 /// The theme's distinct syntax colors, for coloring tabs by position. Colors
@@ -49,13 +55,16 @@ pub fn theme_cycle(theme: &Theme) -> Rc<Vec<Hsla>> {
     THEME_CYCLE.with(|cache| {
         let mut cache = cache.borrow_mut();
     let highlight_any: std::sync::Arc<dyn std::any::Any> = theme.highlight_theme.clone() as std::sync::Arc<dyn std::any::Any>;
-        if let Some((cached_theme, cycle)) = cache.as_ref()
-            && std::sync::Arc::ptr_eq(cached_theme, &highlight_any)
+        if let Some(cached) = cache.as_ref()
+            && std::sync::Arc::ptr_eq(&cached.theme, &highlight_any)
         {
-            return cycle.clone();
+            return cached.cycle.clone();
         }
         let cycle = Rc::new(build_theme_cycle(theme));
-        *cache = Some((theme.highlight_theme.clone() as std::sync::Arc<dyn std::any::Any>, cycle.clone()));
+        *cache = Some(ThemeCycle {
+            theme: highlight_any,
+            cycle: cycle.clone(),
+        });
         cycle
     })
 }

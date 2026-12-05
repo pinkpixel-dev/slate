@@ -103,17 +103,30 @@ pub struct Buffer {
     _subscriptions: Vec<Subscription>,
 }
 
+/// The per-buffer construction inputs, grouped so `Buffer::new` doesn't take
+/// eight arguments.
+pub struct BufferParams {
+    pub document: Document,
+    pub text: String,
+    pub default_indent_width: usize,
+    pub show_whitespace: bool,
+    pub word_wrap: bool,
+}
+
 impl Buffer {
     pub fn new(
         id: BufferId,
-        document: Document,
-        text: String,
-        default_indent_width: usize,
-        show_whitespace: bool,
-        word_wrap: bool,
+        params: BufferParams,
         window: &mut Window,
         cx: &mut Context<Workspace>,
     ) -> Self {
+        let BufferParams {
+            document,
+            text,
+            default_indent_width,
+            show_whitespace,
+            word_wrap,
+        } = params;
         let language = document.language().id;
         let detected = Indent::detect_with(&text, default_indent_width);
         let indent_source = if detected.is_some() {

@@ -57,7 +57,7 @@ fn encode(request: &Request) -> Vec<u8> {
     let mut message = request.token.clone().unwrap_or_default().into_bytes();
     message.push(0);
     for path in &request.paths {
-        message.extend_from_slice(&path_bytes(path));
+        message.extend_from_slice(path_bytes(path));
         message.push(0);
     }
     message

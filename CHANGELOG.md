@@ -17,6 +17,10 @@
 - The panel takes input, so builds that ask questions keep working, and it shows the exit code when the build finishes
 - Per-test temporary directories are now unique per call rather than per name. Two storage tests passed the same name and were sharing one directory, each deleting the other's files between the write and the read. It surfaced as an intermittent Linux CI failure where a settings file parsed to the struct default instead of the value under test, because `load_json` falls back to `Default` on anything it cannot parse
 
+### 🧹 Lint
+
+- `cargo clippy --all-targets` is clean. The three pre-existing warnings are fixed: the needless borrow in the single-instance encode path, the `THEME_CYCLE` cache type (now a small `ThemeCycle` struct), and `Buffer::new`'s argument count (now takes a `BufferParams` struct)
+
 ### 🎛️ Title bar
 
 - The title bar can show text menus or icon buttons. Pick one under Preferences in Settings, and the choice is remembered. Text menus are the default now

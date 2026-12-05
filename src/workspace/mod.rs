@@ -66,7 +66,7 @@ use crate::document::Document;
 use crate::sidebar::Sidebar;
 use crate::storage::{AppState, Settings, Storage};
 use crate::theme::{ThemeCatalog, ThemeWatcher};
-use buffer::{Buffer, BufferId};
+use buffer::{Buffer, BufferId, BufferParams};
 use disk_watch::FileWatcher;
 use find_bar::FindBar;
 pub use find_in_files::FindInFiles;
@@ -303,11 +303,13 @@ impl Workspace {
         self.next_buffer_id += 1;
         let buffer = Buffer::new(
             id,
-            document,
-            text,
-            self.settings.indent_width,
-            self.show_whitespace,
-            self.settings.word_wrap,
+            BufferParams {
+                document,
+                text,
+                default_indent_width: self.settings.indent_width,
+                show_whitespace: self.show_whitespace,
+                word_wrap: self.settings.word_wrap,
+            },
             window,
             cx,
         );

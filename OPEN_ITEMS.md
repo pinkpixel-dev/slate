@@ -60,20 +60,20 @@ tab on macOS, and which of the first mover keys is being dropped. `find_tests` i
 smallest reproduction: its helper types, presses `secondary-home`, then opens Find, and
 the very first assertion distinguishes the two.
 
-### 2. Clippy: 3 warnings, all pre-existing
+### 2. Clippy: 3 warnings, all pre-existing — fixed
 
-`cargo clippy --all-targets` currently reports exactly three. None were introduced by
+`cargo clippy --all-targets` reported exactly three. None were introduced by
 the swatch-default, aria-label, or debounce work:
 
-| Where | Warning |
-| --- | --- |
-| `src/single_instance.rs:60` | reference immediately dereferenced |
-| `src/tab_color.rs:41` | very complex type |
-| `src/workspace/buffer.rs:107` | too many arguments (8/7) — `Buffer::new` |
+| Where | Warning | Fix |
+| --- | --- | --- |
+| `src/single_instance.rs:60` | needless borrow | pass `path_bytes(path)` without the `&` |
+| `src/tab_color.rs:41` | very complex type | the `THEME_CYCLE` cache tuple is now a `ThemeCycle` struct |
+| `src/workspace/buffer.rs:107` | too many arguments (8/7) — `Buffer::new` | `Buffer::new` now takes `(id, BufferParams, window, cx)`; `BufferParams` groups document, text, indent width, show-whitespace, and word-wrap |
 
-All three are cosmetic and none are in the hot paths. `Buffer::new`'s argument count
-predates the perf work; a `BufferParams` struct would fix it but touches
-every construction site.
+All three were cosmetic and none were in the hot paths. The `BufferParams` struct was
+introduced at the one construction site (`push_buffer`); there were no other call
+sites to touch.
 
 The fourth, `main.rs` "items after a test module", is gone — moving the test module
 to the end of the file fixed it.

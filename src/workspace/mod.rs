@@ -110,6 +110,10 @@ const KEY_CONTEXT: &str = "Workspace";
 const CLOSED_TABS_LIMIT: usize = 20;
 /// How long typing has to pause before the word count is recounted.
 const WORD_COUNT_DELAY: Duration = Duration::from_millis(200);
+/// How long typing has to pause before the Markdown preview rebuilds. `sync_preview`
+/// is called on every text change and materializes the whole document, so a burst of
+/// keystrokes should cost one preview, not one per keystroke.
+const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([

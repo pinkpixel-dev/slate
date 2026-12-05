@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui_kit::{AppContext as _, Entity, TestAppContext};
 
@@ -12,6 +13,15 @@ fn preview_text(cx: &mut TestAppContext, workspace: &Entity<Workspace>) -> Optio
         let preview = workspace.read(cx).active_buffer().preview.clone()?;
         Some(preview.read(cx).rendered_text().as_str().to_string())
     })
+}
+
+/// Lets the preview's typing debounce fire. `sync_preview` waits before
+/// rebuilding, so a test that types and asserts straight away would see the
+/// text from before the keystrokes. 400 ms clears the 200 ms delay, matching
+/// the other debounced paths in the test suite.
+fn settle(cx: &mut TestAppContext) {
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
 }
 
 fn markdown_file(name: &str, text: &str) -> (PathBuf, PathBuf) {
@@ -35,7 +45,7 @@ fn ctrl_shift_v_shows_the_rendered_text_and_follows_typing(cx: &mut TestAppConte
 
     press(cx, handle, "ctrl-end");
     type_text(cx, handle, "\nAdded line");
-    cx.run_until_parked();
+    settle(cx);
     assert!(preview_text(cx, &workspace).unwrap().contains("Added line"));
 
     press(cx, handle, "ctrl-shift-v");
@@ -78,7 +88,7 @@ fn the_preview_comes_back_with_the_session(cx: &mut TestAppContext) {
         workspace.update(cx, |workspace, cx| workspace.restore_session(window, cx));
     })
     .unwrap();
-    cx.run_until_parked();
+    settle(cx);
     // The file reloads in the background, and the preview follows it.
     assert_eq!(preview_text(cx, &workspace).as_deref().map(str::trim), Some("Kept"));
 }

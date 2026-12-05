@@ -84,7 +84,9 @@ impl SessionWriter {
         let worker_written = written.clone();
         let task = cx.background_spawn(async move {
             while let Some(mut latest) = rx.next().await {
-                while let Ok(Some(next)) = rx.try_next() {
+                // `try_recv` yields the item directly and reports emptiness as an
+                // Err, unlike `try_next`, which yielded an Option.
+                while let Ok(next) = rx.try_recv() {
                     latest = next;
                 }
                 let json = storage::to_json(&latest.snapshot.into_session());

@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::Hsla;
 use gpui_kit::component::{Colorize as _, Theme};
 use serde::{Deserialize, Serialize};
@@ -30,10 +33,34 @@ const CYCLE_SYNTAX: [&str; 10] = [
     "constructor",
 ];
 
+thread_local! {
+    /// The last cycle built on this thread, keyed by the active highlight
+    /// theme. Building it does ten style lookups, and the tab strip asks for
+    /// it once per tab per frame. Holding the Arc keeps its address from being
+    /// reused while it is the cache key.
+    static THEME_CYCLE: RefCell<Option<(std::sync::Arc<dyn std::any::Any>, Rc<Vec<Hsla>>)>> =
+        const { RefCell::new(None) };
+}
+
 /// The theme's distinct syntax colors, for coloring tabs by position. Colors
 /// that repeat or match the text color are skipped; a theme with fewer than
 /// three left uses the preset palette instead.
-pub fn theme_cycle(theme: &Theme) -> Vec<Hsla> {
+pub fn theme_cycle(theme: &Theme) -> Rc<Vec<Hsla>> {
+    THEME_CYCLE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+    let highlight_any: std::sync::Arc<dyn std::any::Any> = theme.highlight_theme.clone() as std::sync::Arc<dyn std::any::Any>;
+        if let Some((cached_theme, cycle)) = cache.as_ref()
+            && std::sync::Arc::ptr_eq(cached_theme, &highlight_any)
+        {
+            return cycle.clone();
+        }
+        let cycle = Rc::new(build_theme_cycle(theme));
+        *cache = Some((theme.highlight_theme.clone() as std::sync::Arc<dyn std::any::Any>, cycle.clone()));
+        cycle
+    })
+}
+
+fn build_theme_cycle(theme: &Theme) -> Vec<Hsla> {
     let mut colors: Vec<Hsla> = Vec::new();
     for name in CYCLE_SYNTAX {
         let Some(color) = theme.highlight_theme.style(name).and_then(|style| style.color) else {

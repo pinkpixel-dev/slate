@@ -30,20 +30,39 @@ impl Workspace {
             cx.new(|cx| TextViewState::markdown(&text, cx))
         });
         self.buffers[index].preview = preview;
+        self.buffers[index].preview_sync_task = None;
         self.schedule_session_save(cx);
         cx.notify();
     }
 
-    /// Sends the tab's current text to its preview. Kit parses it off the UI thread.
+    /// Sends the tab's current text to its preview. The rope copy happens on
+    /// the UI thread (it's just a reference bump); Kit parses the string off
+    /// the UI thread.
     pub(super) fn sync_preview(&mut self, id: BufferId, cx: &mut Context<Self>) {
         let Some(buffer) = self.buffers.iter().find(|buffer| buffer.id == id) else {
             return;
         };
-        let Some(preview) = buffer.preview.clone() else {
+        if buffer.preview.is_none() {
             return;
-        };
-        let text = buffer.editor.read(cx).value();
-        preview.update(cx, |state, cx| state.set_text(&text, cx));
+        }
+        let text = buffer.editor.read(cx).text().clone();
+        let value = cx.background_spawn(async move { text.to_string() });
+        let task = cx.spawn(async move |this, cx| {
+            let text = value.await;
+            _ = this.update(cx, |workspace, cx| {
+                let Some(buffer) = workspace.buffer_mut(id) else {
+                    return;
+                };
+                let Some(preview) = buffer.preview.clone() else {
+                    return;
+                };
+                preview.update(cx, |state, cx| state.set_text(&text, cx));
+                cx.notify();
+            });
+        });
+        if let Some(buffer) = self.buffer_mut(id) {
+            buffer.preview_sync_task = Some(task);
+        }
     }
 
     /// The editor alone, or split with the active tab's preview on the right.

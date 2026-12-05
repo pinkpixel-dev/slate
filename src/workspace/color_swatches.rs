@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::color_picker::{ColorPickerState, ColorSelect};
+use gpui_kit::component::input::RopeExt as _;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::*;
 
@@ -22,7 +23,9 @@ const SWATCH_SCALE: f32 = 0.6;
 type Swatch = (Bounds<Pixels>, ColorValue);
 
 impl Workspace {
-    /// Re-reads the tab's color values after its text changed.
+    /// Re-reads the tab's color values after its text changed. Scanning a
+    /// colour-heavy document can take a while, so it happens off the UI
+    /// thread; each edit replaces the previous scan.
     pub(super) fn refresh_colors(&mut self, id: BufferId, cx: &mut Context<Self>) {
         if !self.settings.color_swatches {
             return;
@@ -30,12 +33,26 @@ impl Workspace {
         let Some(buffer) = self.buffer_mut(id) else {
             return;
         };
-        let text_shared = buffer.editor.read(cx).text();
-        if text_shared.len() > color_values::MAX_SCAN_BYTES {
-            return;
+        let text = buffer.editor.read(cx).text().clone();
+        let task = cx.spawn(async move |this, cx| {
+            let scanned = cx
+                .background_spawn(async move {
+                    if text.len() > color_values::MAX_SCAN_BYTES {
+                        return Vec::new();
+                    }
+                    color_values::scan(&text.to_string())
+                })
+                .await;
+            _ = this.update(cx, |workspace, cx| {
+                if let Some(buffer) = workspace.buffer_mut(id) {
+                    buffer.colors = Rc::new(scanned);
+                    cx.notify();
+                }
+            });
+        });
+        if let Some(buffer) = self.buffer_mut(id) {
+            buffer.color_scan_task = Some(task);
         }
-        let text = text_shared.to_string();
-        buffer.colors = Rc::new(color_values::scan(&text));
     }
 
     pub(super) fn toggle_color_swatches(&mut self, _: &ToggleColorSwatches, _: &mut Window, cx: &mut Context<Self>) {
@@ -237,28 +254,40 @@ pub(super) fn layout_swatches(
     let Some(line_height) = state.line_height() else {
         return Vec::new();
     };
+    // Only consider color lines that can intersect the laid-out viewport.
+    // Scanning from the document start made deep-scrolled, color-heavy files
+    // cost O(lines above viewport) on every paint.
+    let Some(visible) = state.visible_row_range() else {
+        return Vec::new();
+    };
+    if visible.is_empty() {
+        return Vec::new();
+    }
+    let text = state.text();
+    let viewport_start = text.line_start_offset(visible.start);
+    let viewport_end = text.line_end_offset(visible.end - 1);
+    let first = lines.partition_point(|line| line.end < viewport_start);
+
     let side = px((f32::from(line_height) * SWATCH_SCALE).round());
     let scroll_x = state.scroll_offset().x;
     let mut swatches = Vec::new();
-    let mut seen_visible = false;
 
-    for line in lines {
+    for line in &lines[first..] {
+        if line.start > viewport_end {
+            break;
+        }
         // Kit maps offsets above the viewport (or inside a fold) onto the start
         // of the first row it drew, so a line whose start and end land on the
-        // same spot isn't on screen. Offsets below the viewport map to nothing.
+        // same spot isn't on screen.
         let (Some(start), Some(end)) = (
             state.range_to_bounds(&(line.start..line.start)),
             state.range_to_bounds(&(line.end..line.end)),
         ) else {
-            if seen_visible {
-                break;
-            }
             continue;
         };
         if start.origin == end.origin {
             continue;
         }
-        seen_visible = true;
 
         // Swatches scrolled left past the text's edge would sit on the line numbers.
         let text_left = start.origin.x - scroll_x;

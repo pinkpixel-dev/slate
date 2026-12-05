@@ -140,4 +140,8 @@ Apache 2.0. See [`LICENSE`](LICENSE).
 
 The themes in `themes/kit/` come from [GPUI Kit](https://github.com/longbridge/gpui-kit) v0.7.1, which is also Apache 2.0.
 
+## Notes for maintainers
+
+[`MAINTAINER_NOTES.md`](MAINTAINER_NOTES.md) records dependency facts that are easy to rediscover the hard way — starting with why Slate builds against a beta of ropey that it does not depend on directly.
+
 Made with 💖 by [Pink Pixel](https://pinkpixel.dev)

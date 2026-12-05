@@ -93,12 +93,9 @@ impl Workspace {
         let selected = index == self.active;
         let dirty = buffer.document.is_dirty();
         let accent = self.tab_hsla(index, buffer, cx);
-        let label: SharedString = buffer.document.display_name().into();
-        let path: Option<SharedString> = buffer
-            .document
-            .path()
-            .map(|path| path.display().to_string().into());
-        let group: SharedString = format!("tab-{}", id.0).into();
+        let label = buffer.label.clone();
+        let path = buffer.path_label.clone();
+        let group = buffer.drag_group.clone();
 
         div()
             .id(("tab", id.0))

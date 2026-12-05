@@ -77,7 +77,9 @@ impl Workspace {
     }
 
     /// Builds the active tab's minimap if it's showing and out of date, for
-    /// example after switching tabs or themes.
+    /// example after switching tabs or themes. Switching waits out the same
+    /// typing debounce, so Ctrl+Tab over many tabs doesn't start a full parse
+    /// for each one it passes through.
     pub(super) fn ensure_minimap(&mut self, cx: &mut Context<Self>) {
         if !self.minimap_visible() {
             return;
@@ -86,7 +88,14 @@ impl Workspace {
         let minimap = &self.active_buffer().minimap;
         if minimap.stale || minimap.built_for.as_ref() != Some(&key) {
             let id = self.active_buffer().id;
-            self.refresh_minimap(id, Duration::ZERO, cx);
+            self.refresh_minimap(id, REFRESH_DELAY, cx);
+        }
+    }
+
+    /// Stops a debounced rebuild for a tab that is no longer active.
+    pub(super) fn cancel_minimap_refresh(&mut self, id: BufferId) {
+        if let Some(buffer) = self.buffer_mut(id) {
+            buffer.minimap.refresh = None;
         }
     }
 
@@ -106,6 +115,9 @@ impl Workspace {
             }
             // Take the text and the highlighter, then parse off the UI thread.
             let Ok(Some((text, highlighter))) = this.update(cx, |workspace, cx| {
+                if workspace.active_buffer().id != id || !workspace.minimap_visible() {
+                    return None;
+                }
                 let buffer = workspace.buffer_mut(id)?;
                 let highlighter = buffer
                     .minimap

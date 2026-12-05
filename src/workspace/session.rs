@@ -1,6 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::StreamExt as _;
+use futures::channel::mpsc;
+use gpui_kit::component::input::Rope;
 use gpui_kit::*;
 
 use super::Workspace;
@@ -12,6 +17,115 @@ use crate::storage;
 
 /// How long typing has to pause before the session is written.
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+
+/// A cheap UI-thread copy of [`Session`]. Dirty text stays as a rope clone,
+/// which is only a reference-count bump, so taking a snapshot never
+/// materializes a document on the UI thread.
+struct SessionSnapshot {
+    tabs: Vec<SessionTabSnapshot>,
+    active: usize,
+    folder: Option<PathBuf>,
+    sidebar_open: bool,
+}
+
+struct SessionTabSnapshot {
+    path: Option<PathBuf>,
+    untitled_number: usize,
+    text: Option<Rope>,
+    disk_modified: Option<std::time::SystemTime>,
+    color: Option<crate::tab_color::TabColor>,
+    cursor: usize,
+    preview: bool,
+    line_ending: crate::text_format::LineEnding,
+}
+
+impl SessionSnapshot {
+    fn into_session(self) -> Session {
+        Session {
+            tabs: self
+                .tabs
+                .into_iter()
+                .map(|tab| SessionTab {
+                    path: tab.path,
+                    untitled_number: tab.untitled_number,
+                    text: tab.text.map(|text| text.to_string()),
+                    disk_modified: tab.disk_modified,
+                    color: tab.color,
+                    cursor: tab.cursor,
+                    preview: tab.preview,
+                    line_ending: tab.line_ending,
+                })
+                .collect(),
+            active: self.active,
+            folder: self.folder,
+            sidebar_open: self.sidebar_open,
+        }
+    }
+}
+
+struct QueuedSnapshot {
+    seq: u64,
+    snapshot: SessionSnapshot,
+}
+
+/// Owns the background task that serializes and writes session snapshots.
+/// Snapshots are written in the order they arrive, so an older save can never
+/// land after a newer one. `written` guards against a synchronous write (at
+/// quit) being overwritten by a snapshot that was queued before it.
+pub(super) struct SessionWriter {
+    tx: mpsc::UnboundedSender<QueuedSnapshot>,
+    next_seq: AtomicU64,
+    written: Arc<Mutex<u64>>,
+    _task: Task<()>,
+}
+
+impl SessionWriter {
+    fn new(path: PathBuf, cx: &App) -> Self {
+        let (tx, mut rx) = mpsc::unbounded::<QueuedSnapshot>();
+        let written = Arc::new(Mutex::new(0));
+        let worker_written = written.clone();
+        let task = cx.background_spawn(async move {
+            while let Some(queued) = rx.next().await {
+                let json = storage::to_json(&queued.snapshot.into_session());
+                let mut last = worker_written.lock().unwrap();
+                if queued.seq <= *last {
+                    continue;
+                }
+                if let Err(err) = storage::write_atomic(&path, &json) {
+                    eprintln!("slate: couldn't write {}: {err}", path.display());
+                }
+                *last = queued.seq;
+            }
+        });
+        Self {
+            tx,
+            next_seq: AtomicU64::new(0),
+            written,
+            _task: task,
+        }
+    }
+
+    fn next_seq(&self) -> u64 {
+        self.next_seq.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn send(&self, snapshot: SessionSnapshot) {
+        let seq = self.next_seq();
+        if self.tx.unbounded_send(QueuedSnapshot { seq, snapshot }).is_err() {
+            eprintln!("slate: session writer stopped");
+        }
+    }
+
+    /// Writes on the calling thread, superseding any snapshot queued earlier.
+    fn write_now(&self, path: &Path, json: &str) {
+        let seq = self.next_seq();
+        let mut last = self.written.lock().unwrap();
+        if let Err(err) = storage::write_atomic(path, json) {
+            eprintln!("slate: couldn't write {}: {err}", path.display());
+        }
+        *last = seq;
+    }
+}
 
 impl Workspace {
     /// Reopens the last session and starts keeping it up to date, if
@@ -133,29 +247,28 @@ impl Workspace {
     }
 
     /// The tabs worth keeping: files, plus untitled tabs that have text.
-    fn collect_session(&self, cx: &App) -> Session {
+    /// Only cheap metadata and rope clones are read here; the text is turned
+    /// into a string later, on the background writer.
+    fn collect_session(&self, cx: &App) -> SessionSnapshot {
         let mut tabs = Vec::new();
         let mut active = 0;
         for (index, buffer) in self.buffers.iter().enumerate() {
             let dirty = buffer.document.is_dirty();
             let path = buffer.document.path().map(PathBuf::from);
-            
-            // Optimization: only get the text if it's dirty or has no path.
-            let text = if dirty || path.is_none() {
-                buffer.editor.read(cx).value()
-            } else {
-                SharedString::new("")
-            };
+            let keep_text = dirty || path.is_none();
 
-            if (path.is_none() && text.is_empty()) || buffer.document.is_scratch() {
+            if buffer.document.is_scratch() {
+                continue;
+            }
+            if path.is_none() && buffer.editor.read(cx).text().len_chars() == 0 {
                 continue;
             }
             if index == self.active {
                 active = tabs.len();
             }
-            tabs.push(SessionTab {
+            tabs.push(SessionTabSnapshot {
                 untitled_number: buffer.document.untitled_number().unwrap_or(0),
-                text: (dirty || path.is_none()).then(|| text.to_string()),
+                text: keep_text.then(|| buffer.editor.read(cx).text().clone()),
                 disk_modified: buffer.document.disk_modified(),
                 color: buffer.color.clone(),
                 cursor: buffer.editor.read(cx).selected_range().start,
@@ -164,7 +277,7 @@ impl Workspace {
                 path,
             });
         }
-        Session {
+        SessionSnapshot {
             tabs,
             active,
             folder: self.sidebar.read(cx).root().map(PathBuf::from),
@@ -172,16 +285,22 @@ impl Workspace {
         }
     }
 
-    /// Writes the session now. Does nothing unless this window is restoring sessions.
+    /// Writes the session now, on this thread. Used when quitting, so the file
+    /// is on disk before the process can exit.
     pub(super) fn write_session(&mut self, cx: &App) {
         self.pending_session_save = None;
         if !self.session_active {
             return;
         }
-        let json = storage::to_json(&self.collect_session(cx));
+        let json = storage::to_json(&self.collect_session(cx).into_session());
         let path = self.storage.session_path();
-        if let Err(err) = storage::write_atomic(&path, &json) {
-            eprintln!("slate: couldn't write {}: {err}", path.display());
+        match &self.session_writer {
+            Some(writer) => writer.write_now(&path, &json),
+            None => {
+                if let Err(err) = storage::write_atomic(&path, &json) {
+                    eprintln!("slate: couldn't write {}: {err}", path.display());
+                }
+            }
         }
     }
 
@@ -193,8 +312,21 @@ impl Workspace {
         }
         self.pending_session_save = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_DELAY).await;
-            _ = this.update(cx, |workspace, cx| workspace.write_session(cx));
+            _ = this.update(cx, |workspace, cx| workspace.save_session_in_background(cx));
         }));
+    }
+
+    /// Snapshots the session on the UI thread and hands the write to the
+    /// background writer. The snapshot is cheap: unsaved text is a rope clone.
+    fn save_session_in_background(&mut self, cx: &App) {
+        if !self.session_active {
+            return;
+        }
+        let snapshot = self.collect_session(cx);
+        let path = self.storage.session_path();
+        self.session_writer
+            .get_or_insert_with(|| SessionWriter::new(path, cx))
+            .send(snapshot);
     }
 
     /// With session restore on, closing keeps unsaved edits for next time
@@ -219,6 +351,7 @@ impl Workspace {
             self.write_session(cx);
         } else {
             self.pending_session_save = None;
+            self.session_writer = None;
             let path = self.storage.session_path();
             if let Err(err) = std::fs::remove_file(&path)
                 && err.kind() != std::io::ErrorKind::NotFound

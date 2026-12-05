@@ -51,6 +51,7 @@ mod navigation_tests;
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui_kit::component::command::CommandState;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -107,6 +108,8 @@ pub use editing::{DuplicateLine, JoinLines, MoveLineDown, MoveLineUp, ToggleComm
 const KEY_CONTEXT: &str = "Workspace";
 /// How many closed files Ctrl+Shift+T can bring back.
 const CLOSED_TABS_LIMIT: usize = 20;
+/// How long typing has to pause before the word count is recounted.
+const WORD_COUNT_DELAY: Duration = Duration::from_millis(200);
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([
@@ -195,6 +198,8 @@ pub struct Workspace {
     /// arguments, with `restore_session` on.
     session_active: bool,
     pending_session_save: Option<Task<()>>,
+    /// Serializes and writes session snapshots off the UI thread.
+    session_writer: Option<session::SessionWriter>,
     _theme_watcher: Option<ThemeWatcher>,
     _subscriptions: Vec<Subscription>,
 }
@@ -268,6 +273,7 @@ impl Workspace {
             minimap_drag: None,
             session_active: false,
             pending_session_save: None,
+            session_writer: None,
             _theme_watcher: theme_watcher,
             _subscriptions: subscriptions,
         };
@@ -303,6 +309,9 @@ impl Workspace {
         );
         let index = if self.buffers.is_empty() { 0 } else { self.active + 1 };
         self.buffers.insert(index, buffer);
+        self.recount_words(id, cx);
+        self.refresh_colors(id, cx);
+        self.sync_file_watches();
         self.activate(index, window, cx);
     }
 
@@ -317,6 +326,15 @@ impl Workspace {
     }
 
     fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.active;
+        let previous_id = if previous != index {
+            self.buffers.get(previous).map(|buffer| buffer.id)
+        } else {
+            None
+        };
+        if let Some(id) = previous_id {
+            self.cancel_minimap_refresh(id);
+        }
         let Some(buffer) = self.buffers.get(index) else {
             return;
         };
@@ -325,7 +343,6 @@ impl Workspace {
         self.tab_scroll.scroll_to_item(index);
         self.sync_window_title(window);
         self.sync_find(window, cx);
-        self.sync_file_watches();
         self.ensure_minimap(cx);
         self.schedule_session_save(cx);
         cx.notify();
@@ -352,6 +369,7 @@ impl Workspace {
         if index < self.active || self.active >= self.buffers.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.sync_file_watches();
         self.activate(self.active, window, cx);
     }
 
@@ -370,12 +388,42 @@ impl Workspace {
 
     /// The tab's text changed, by an edit or by loading new text: update what mirrors it.
     fn text_changed(&mut self, id: BufferId, cx: &mut Context<Self>) {
-        if let Some(buffer) = self.buffer_mut(id) {
-            buffer.word_count.set(None);
-        }
+        self.recount_words(id, cx);
         self.sync_preview(id, cx);
         self.mark_minimap_stale(id, cx);
         self.refresh_colors(id, cx);
+        cx.notify();
+    }
+
+    /// Counts a prose tab's words off the UI thread, once typing pauses. Each
+    /// edit replaces the previous task, so only the newest text is converted
+    /// to a string.
+    fn recount_words(&mut self, id: BufferId, cx: &mut Context<Self>) {
+        let Some(buffer) = self.buffer_mut(id) else {
+            return;
+        };
+        let prose = matches!(buffer.document.language().id, "markdown" | "text");
+        if !prose {
+            buffer.word_count_task = None;
+            return;
+        }
+        buffer.word_count.set(None);
+        let text = buffer.editor.read(cx).text().clone();
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WORD_COUNT_DELAY).await;
+            let count = cx
+                .background_spawn(async move { text.to_string().split_whitespace().count() })
+                .await;
+            _ = this.update(cx, |workspace, cx| {
+                if let Some(buffer) = workspace.buffer_mut(id) {
+                    buffer.word_count.set(Some(count));
+                    cx.notify();
+                }
+            });
+        });
+        if let Some(buffer) = self.buffer_mut(id) {
+            buffer.word_count_task = Some(task);
+        }
     }
 
     fn sync_window_title(&self, window: &mut Window) {

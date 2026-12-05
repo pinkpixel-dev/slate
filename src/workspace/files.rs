@@ -263,6 +263,7 @@ impl Workspace {
         };
         let language_before = buffer.document.language();
         buffer.document.mark_saved(path, revision);
+        buffer.refresh_labels();
         let language = buffer.document.language();
         if language != language_before {
             buffer
@@ -270,6 +271,7 @@ impl Workspace {
                 .update(cx, |state, cx| state.set_highlighter(language.id, cx));
         }
         self.remember_file(id);
+        self.recount_words(id, cx);
         self.sync_window_title(window);
         self.sync_file_watches();
         self.schedule_session_save(cx);

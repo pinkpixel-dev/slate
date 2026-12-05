@@ -2,6 +2,10 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+// `Rope` is ropey's own type, re-exported verbatim by gpui-base. Slate does not depend on
+// ropey directly: gpui-base and gpui-component both pin `=2.0.0-beta.1` by exact version,
+// and `RopeExt` is gpui-base's trait layered on top of ropey, not ropey's. Bumping gpui-kit
+// is the only thing that can move any of this. See MAINTAINER_NOTES.md.
 use gpui_kit::component::input::{Rope, RopeExt as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::status_bar::StatusBar;
@@ -270,11 +274,15 @@ impl Workspace {
 
         let language = buffer.document.language();
         let prose = language.id == "markdown" || language.id == "text";
+        let words = buffer.words();
 
         StatusBar::new()
             .text_color(cx.theme().muted_foreground)
             .left(language.label)
-            .when(prose, |bar| bar.left(word_label(buffer.words(cx))))
+            .when(prose, |bar| match words {
+                Some(words) => bar.left(word_label(words)),
+                None => bar,
+            })
             .when(buffer.document.language().id == "markdown" || buffer.preview.is_some(), |bar| {
                 bar.right(
                     Button::new("toggle-preview")

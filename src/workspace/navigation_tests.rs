@@ -82,7 +82,11 @@ fn find_in_files_needs_somewhere_to_look(cx: &mut TestAppContext) {
 fn the_word_count_follows_edits(cx: &mut TestAppContext) {
     let (handle, workspace) = open_workspace(cx, &test_dir("word-count"));
     type_text(cx, handle, "one two\nthree");
-    assert_eq!(cx.update(|cx| workspace.read(cx).active_buffer().words(cx)), 3);
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| workspace.read(cx).active_buffer().words()), Some(3));
     type_text(cx, handle, " four");
-    assert_eq!(cx.update(|cx| workspace.read(cx).active_buffer().words(cx)), 4);
+    cx.executor().advance_clock(Duration::from_millis(250));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|cx| workspace.read(cx).active_buffer().words()), Some(4));
 }

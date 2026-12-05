@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::{AnyWindowHandle, Entity, TestAppContext};
 
 use super::Workspace;
@@ -114,6 +116,9 @@ fn switching_tabs_moves_the_search_to_the_new_tab(cx: &mut TestAppContext) {
     assert_eq!(match_label(cx, &workspace).as_deref(), Some("1 of 1"));
 
     open_file(cx, handle, &workspace, &file);
+    // The search is deferred so the new tab can paint first.
+    cx.executor().advance_clock(Duration::from_millis(60));
+    cx.run_until_parked();
     assert!(find_open(cx, &workspace));
     assert_eq!(match_label(cx, &workspace).as_deref(), Some("1 of 2"));
 

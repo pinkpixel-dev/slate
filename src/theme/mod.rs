@@ -232,7 +232,14 @@ mod tests {
     use super::{BUNDLED, DEFAULT_THEME_NAME, load_dir, parse_set};
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("slate-themes-{}-{name}", std::process::id()));
+        // Unique per call, so two tests that pass the same name cannot share a
+        // directory and delete each other's files mid-test.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "slate-themes-{}-{name}-{}",
+            std::process::id(),
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

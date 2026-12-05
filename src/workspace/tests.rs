@@ -13,7 +13,14 @@ use crate::tab_color::TabColor;
 
 /// A fresh folder for one test's settings, state, and files.
 pub(super) fn test_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("slate-ui-{}-{name}", std::process::id()));
+    // Unique per call, so two tests that pass the same name cannot share a
+    // directory and delete each other's files mid-test. storage.rs had that bug.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!(
+        "slate-ui-{}-{name}-{}",
+        std::process::id(),
+        CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir

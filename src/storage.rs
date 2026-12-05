@@ -287,7 +287,15 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("slate-storage-{}-{name}", std::process::id()));
+        // Unique per call, not merely per name. Two tests passing the same name
+        // used to share one directory, and each call's remove_dir_all wiped the
+        // other's files between the write and the read.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "slate-storage-{}-{name}-{}",
+            std::process::id(),
+            CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }

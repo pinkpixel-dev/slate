@@ -7,3 +7,7 @@ packaging/aur/slate-1.0.1.tar.gz
 
 # Scratch files an assistant session drops next to the checkout.
 .unsloth_tool_output/
+
+# Test scratch. TMPDIR points here, so the suite writes into the checkout, and it
+# only clears the dirs a run makes for itself — old runs pile up.
+unsloth-tmp/

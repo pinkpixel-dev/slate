@@ -15,64 +15,25 @@ Where the two disagree, the source wins.
 
 ## Ranked, most valuable first
 
-### 1. `sync_preview` has no debounce
+### 1. Clippy: 3 warnings, all pre-existing
 
-`Workspace::sync_preview` (`src/workspace/preview.rs`) runs from `text_changed`
-(`src/workspace/mod.rs:390`) on every keystroke while a Markdown preview is open.
-It clones the rope, spawns a task, `background_spawn`s a full-document string
-materialization, and sets the preview text — once per keypress.
-
-The other three mirrors `text_changed` fans out to are all debounced now:
-
-- `recount_words` — `WORD_COUNT_DELAY`, 200 ms (`src/workspace/mod.rs:112`)
-- `refresh_minimap` — `REFRESH_DELAY`, 300 ms (`src/workspace/minimap.rs:75`)
-- `refresh_colors` — no timer, but early-returns unless `settings.color_swatches`,
-  which now defaults to **off** (`src/storage.rs:66`)
-
-So `sync_preview` is the only un-debounced per-keystroke path left, and it only
-bites for Markdown-with-preview. That is a much smaller surface than it was before
-the swatch default flipped, which is why it sits here rather than first.
-
-**Fix.** Give it the same treatment as `recount_words`: one task per buffer,
-replaced on each edit, with a timer before the work. Or fold it into a shared
-debounce — see "Approaches considered" below.
-
-### 2. `SessionWriter` uses an unbounded channel
-
-`src/workspace/session.rs:76`, `:84`, `:114`. `mpsc::unbounded::<QueuedSnapshot>()`
-with `unbounded_send`. There is no backpressure: a fast typist in a large file can
-queue more snapshots than the writer drains, and each queued snapshot is a fully
-materialized session string.
-
-Worth noting what already helps — `schedule_session_save` debounces by a second, so
-the queue only grows during a sustained second of typing, not per keystroke. That
-makes this a tail-latency and memory concern rather than a per-keypress one.
-
-Note the three debounce constants are not unified: 200 ms for word count, 300 ms for
-the minimap, 1 s for the session. That may be deliberate, but if it isn't, it is
-cheaper to notice now than after someone adds a fourth.
-
-**Fix.** `mpsc::channel(n)` with a small bound, and `try_send` that drops the oldest
-snapshot when full. Coalescing to the newest snapshot is strictly better than
-queueing them, since only the last one is ever written.
-
-### 3. Clippy: 4 warnings, all pre-existing
-
-`cargo clippy --all-targets` currently reports exactly four. None were introduced by
-the swatch-default or aria-label work:
+`cargo clippy --all-targets` currently reports exactly three. None were introduced by
+the swatch-default, aria-label, or debounce work:
 
 | Where | Warning |
 | --- | --- |
-| `src/main.rs:210` | items after a test module |
 | `src/single_instance.rs:60` | reference immediately dereferenced |
 | `src/tab_color.rs:41` | very complex type |
 | `src/workspace/buffer.rs:107` | too many arguments (8/7) — `Buffer::new` |
 
-All four are cosmetic and none are in the hot paths. `Buffer::new`'s argument count
-predates this session's changes; a `BufferParams` struct would fix it but touches
+All three are cosmetic and none are in the hot paths. `Buffer::new`'s argument count
+predates the perf work; a `BufferParams` struct would fix it but touches
 every construction site.
 
-### 4. The `RenderKey` whitelist is untested
+The fourth, `main.rs` "items after a test module", is gone — moving the test module
+to the end of the file fixed it.
+
+### 2. The `RenderKey` whitelist is untested
 
 `RenderKey` (`src/workspace/buffer.rs:25`) lists five fields — cursor, selection,
 text length, scroll, visible row range. The observer compares it to decide whether a
@@ -88,7 +49,7 @@ repaint, so a regression would be silent.
 the count does not move. Then adding a field to `RenderKey` becomes a deliberate,
 covered act.
 
-### 5. The syntax highlighter is dropped when a refresh is cancelled
+### 3. The syntax highlighter is dropped when a refresh is cancelled
 
 `cancel_minimap_refresh` (`src/workspace/minimap.rs:96`) clears
 `buffer.minimap.refresh` and nothing else. The highlighter built for the cancelled
@@ -101,7 +62,7 @@ a built highlighter each time. Low impact — the rebuild is not on the per-fram
 **Fix.** Keep the last built highlighter on the buffer and reuse it when the language
 hasn't changed.
 
-### 6. `layout_swatches` is O(V²) per paint — deliberately not fixed
+### 4. `layout_swatches` is O(V²) per paint — deliberately not fixed
 
 Kept here so it does not get re-ranked from the top of the list by someone reading
 the old notes. It was ranked first in an earlier review and that was wrong.
@@ -132,19 +93,26 @@ what `range_to_bounds` is for. Don't bother without the upstream change.
 
 ---
 
-## Approaches considered for the debounce (item 1)
+## The debounce question is settled: per-mirror, not shared
 
 The shared-mirror idea — one debounced task doing colors, preview, and minimap
-together — was tried three times and never landed; each attempt came back with no
-usable edit. It is also arguably the wrong shape now:
+together — was tried three times and never landed. It was also the wrong shape:
 
 - A single task would re-run *all* mirrors after every debounce, including the color
   scan even when swatches are off.
-- The mirrors have different natural triggers. The minimap and word count want a
-  typing pause; the preview wants one too, but only when a preview exists.
+- The mirrors have different natural triggers.
 - Per-mirror debounce (what `recount_words` already does) is simpler and local.
 
-Recommendation: copy the `recount_words` pattern into `sync_preview` and stop there.
+Per-mirror won, and `sync_preview` now follows it with `PREVIEW_SYNC_DELAY`. Don't
+re-open this without a reason.
+
+### The trap that comes with any new debounce
+
+A debounce moves work off the keystroke and onto a timer, and tests that type-then-
+assert immediately stop seeing the update. Two preview tests broke this way and were
+fixed with a `settle` helper (`advance_clock(400 ms)` then `run_until_parked`),
+matching `minimap_tests`. Any new debounced path needs the same treatment in the
+tests that exercise it.
 
 ---
 
@@ -164,9 +132,20 @@ So these do not get re-investigated:
   that was already open. See `MAINTAINER_NOTES.md` for what the flip does to
   existing saved configs.
 - **`layout_swatches` scanning from the document start.** Already bounded by a
-  `partition_point` before this session; see item 6 above for what remains.
+  `partition_point` before the perf work; see item 4 above for what remains.
+- **`sync_preview` had no debounce.** Fixed: `PREVIEW_SYNC_DELAY`, 200 ms, in
+  `src/workspace/mod.rs`. Follows the `recount_words` pattern rather than a shared
+  mirror task.
+- **`SessionWriter` used an unbounded channel.** Fixed: `mpsc::channel(1)` with
+  `try_send`, and the worker drains to the newest snapshot before writing. Note
+  `try_recv` yields the item directly where `try_next` yielded an `Option` — the
+  shapes are not interchangeable.
+- **`refresh_labels` was missing on the pristine-tab reuse path.** Fixed in
+  `src/workspace/files.rs`; a tab that started as "Untitled" and was later given a
+  file kept the stale label. `opening_a_file_into_pristine_untitled_renames_tab`
+  covers it.
 
 ---
 
-*193 tests pass as of 2026-12-04. Re-run `cargo test` and `cargo clippy
+*194 tests pass as of 2026-12-05. Re-run `cargo test` and `cargo clippy
 --all-targets` before acting on the line numbers here.*

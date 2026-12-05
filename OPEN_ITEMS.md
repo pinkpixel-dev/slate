@@ -218,6 +218,6 @@ So these do not get re-investigated:
 
 ---
 
-*194 tests pass locally as of 2026-12-05, and Linux and Windows CI are green at
-`b954f96`. macOS CI fails 15 — item 1. Re-run `cargo test` and
+*194 tests pass locally as of 2026-12-05, and Linux and Windows CI were green at
+`b954f96`. macOS CI fails 3 — item 1. Re-run `cargo test` and
 `cargo clippy --all-targets` before acting on the line numbers here.*

@@ -15,7 +15,52 @@ Where the two disagree, the source wins.
 
 ## Ranked, most valuable first
 
-### 1. Clippy: 3 warnings, all pre-existing
+### 1. macOS fails 15 tests in CI, and 14 of them are deterministic
+
+Linux and Windows are green at the same commits. Only macOS is red: 179 pass, 15 fail.
+
+Ranked first because it is the only open item with a failing test suite attached, and
+because the obvious theory — that the `ctrl-` spelling was wrong on macOS — turned out
+to be mostly irrelevant. Record that before someone re-derives it.
+
+**What the three runs say.** Across `29e75fe`, `2f00531` and `b954f96` the failing set
+has been 18, 16, 15. Four tests were fixed by binding chords as `secondary-`
+(`applying_a_color_keeps_the_format_and_undoes_in_one_step`, `ctrl_g_jumps_to_a_line`,
+`saving_trims_line_ends_and_undo_brings_them_back`,
+`sort_lines_runs_on_the_whole_file_as_one_undo_step`), two others broke and later
+recovered, and **the remaining 14 have byte-identical assertion values in all three
+runs**. Identical values across runs means deterministic, not flaky.
+
+**They are a cursor-placement bug, not a key-mapping bug.** Every one of the 14 shares
+a single signature: the cursor or selection lands somewhere the test did not expect,
+usually at the document end instead of the start.
+
+- `find_tests` (all three) report `"3 of 3"` where `"1 of 3"` is expected — the
+  cursor was on the last match, i.e. still at the end, so the `secondary-home` in the
+  `workspace_with` helper did not move it
+- `colors_are_found_on_open_and_follow_typing` returns the two colors in reverse
+  order — text typed after `secondary-end` landed at the document *start*
+- `line_shortcuts_duplicate_move_and_undo` duplicates the last line (`"a\nb\nc\nc"`)
+  where the first was expected (`"a\na\nb\nc"`)
+- `disk_tests` and `session_tests` show typed text joined the other way round
+
+**Control-modified keys do reach the keymap on macOS.** `navigation_tests` and
+`palette_tests` press `ctrl-w`, `ctrl-p`, `ctrl-shift-f`, `ctrl-shift-t` and were
+fully green before the conversion. So "macOS drops Control chords" is wrong, and the
+`secondary-` work — which is correct on its own merits and gives Mac users `Cmd+F`,
+`Cmd+S` — was never going to fix these.
+
+**The one genuinely new failure.** `navigation_tests::find_in_files_opens_the_match_at_
+its_line` fails on `assertion failed: dialog_open(cx, handle)` and has failed in both
+runs since the conversion; `find_in_files` runs a background search, so it may be the
+only timing-sensitive one in the set. Start there if you want a quick signal.
+
+**Next pass.** Establish where the cursor actually is after `type_text` into a fresh
+tab on macOS, and which of the first mover keys is being dropped. `find_tests` is the
+smallest reproduction: its helper types, presses `secondary-home`, then opens Find, and
+the very first assertion distinguishes the two.
+
+### 2. Clippy: 3 warnings, all pre-existing
 
 `cargo clippy --all-targets` currently reports exactly three. None were introduced by
 the swatch-default, aria-label, or debounce work:
@@ -33,7 +78,7 @@ every construction site.
 The fourth, `main.rs` "items after a test module", is gone — moving the test module
 to the end of the file fixed it.
 
-### 2. The `RenderKey` whitelist is untested
+### 3. The `RenderKey` whitelist is untested
 
 `RenderKey` (`src/workspace/buffer.rs:25`) lists five fields — cursor, selection,
 text length, scroll, visible row range. The observer compares it to decide whether a
@@ -49,7 +94,7 @@ repaint, so a regression would be silent.
 the count does not move. Then adding a field to `RenderKey` becomes a deliberate,
 covered act.
 
-### 3. The syntax highlighter is dropped when a refresh is cancelled
+### 4. The syntax highlighter is dropped when a refresh is cancelled
 
 `cancel_minimap_refresh` (`src/workspace/minimap.rs:96`) clears
 `buffer.minimap.refresh` and nothing else. The highlighter built for the cancelled
@@ -62,7 +107,7 @@ a built highlighter each time. Low impact — the rebuild is not on the per-fram
 **Fix.** Keep the last built highlighter on the buffer and reuse it when the language
 hasn't changed.
 
-### 4. `layout_swatches` is O(V²) per paint — deliberately not fixed
+### 5. `layout_swatches` is O(V²) per paint — deliberately not fixed
 
 Kept here so it does not get re-ranked from the top of the list by someone reading
 the old notes. It was ranked first in an earlier review and that was wrong.
@@ -144,8 +189,27 @@ So these do not get re-investigated:
   `src/workspace/files.rs`; a tab that started as "Untitled" and was later given a
   file kept the stale label. `opening_a_file_into_pristine_untitled_renames_tab`
   covers it.
+- **Test temp directories were keyed on the test's name.** Fixed: `temp_dir` /
+  `test_dir` now append an atomic counter, so no two calls can share a directory
+  whatever name they pass. Applied to all three copies (`src/storage.rs`,
+  `src/workspace/tests.rs`, `src/theme/mod.rs`) — the other two had unique names only
+  by luck. This was the intermittent Linux CI failure, where two storage tests both
+  passed `"partial"` and each call's `remove_dir_all` wiped the other's files between
+  the write and the read.
+
+  **The trap, for any new path that reads files a test wrote.** `load_json`
+  (`src/storage.rs`) falls back to `T::default()` on anything it cannot parse. A test
+  that races therefore does not error, it silently gets the struct default and asserts
+  against that. Look for a value that equals `Settings::default()` before looking for
+  anything exotic.
+- **Chords were spelled `ctrl-` everywhere.** Fixed: `secondary-`, which gpui resolves
+  to `Cmd` on macOS and `Ctrl` elsewhere. `Ctrl+Tab` and `Ctrl+Shift+Tab` stay on
+  `Ctrl` deliberately — macOS gives `Cmd+Tab` to the window manager. This is item 1's
+  premise and it did not hold: the conversion moved the macOS count from 18 to 15 and
+  changed *which* tests failed, without touching the deterministic core.
 
 ---
 
-*194 tests pass as of 2026-12-05. Re-run `cargo test` and `cargo clippy
---all-targets` before acting on the line numbers here.*
+*194 tests pass locally as of 2026-12-05, and Linux and Windows CI are green at
+`b954f96`. macOS CI fails 15 — item 1. Re-run `cargo test` and
+`cargo clippy --all-targets` before acting on the line numbers here.*

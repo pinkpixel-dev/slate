@@ -35,9 +35,8 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Sends the tab's current text to its preview. The rope copy happens on
-    /// the UI thread (it's just a reference bump); Kit parses the string off
-    /// the UI thread.
+    /// Sends the tab's current text to its preview, debounced so rapid edits
+    /// don't rebuild the preview on every keystroke.
     pub(super) fn sync_preview(&mut self, id: BufferId, cx: &mut Context<Self>) {
         let Some(buffer) = self.buffers.iter().find(|buffer| buffer.id == id) else {
             return;
@@ -46,9 +45,9 @@ impl Workspace {
             return;
         }
         let text = buffer.editor.read(cx).text().clone();
-        let value = cx.background_spawn(async move { text.to_string() });
         let task = cx.spawn(async move |this, cx| {
-            let text = value.await;
+            cx.background_executor().timer(super::PREVIEW_SYNC_DELAY).await;
+            let rendered = cx.background_spawn(async move { text.to_string() }).await;
             _ = this.update(cx, |workspace, cx| {
                 let Some(buffer) = workspace.buffer_mut(id) else {
                     return;
@@ -56,7 +55,7 @@ impl Workspace {
                 let Some(preview) = buffer.preview.clone() else {
                     return;
                 };
-                preview.update(cx, |state, cx| state.set_text(&text, cx));
+                preview.update(cx, |state, cx| state.set_text(&rendered, cx));
                 cx.notify();
             });
         });

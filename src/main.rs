@@ -206,62 +206,6 @@ fn main() {
     });
 }
 
-#[cfg(test)]
-mod tests {
-    // Import explicitly: the crate-root `use gpui_kit::*` brings GPUI's `test`
-    // attribute macro into scope under `test-support`, which would shadow `#[test]`.
-    use std::ffi::OsString;
-    use std::path::PathBuf;
-
-    use super::{Command, parse_args};
-
-    fn parse(args: &[&str]) -> Result<Command, OsString> {
-        parse_args(args.iter().map(OsString::from))
-    }
-
-    #[test]
-    fn version_and_help_flags() {
-        assert!(matches!(parse(&["--version"]), Ok(Command::Version)));
-        assert!(matches!(parse(&["-V"]), Ok(Command::Version)));
-        assert!(matches!(parse(&["--help"]), Ok(Command::Help)));
-        assert!(matches!(parse(&["-h"]), Ok(Command::Help)));
-    }
-
-    #[test]
-    fn paths_are_opened_in_order() {
-        match parse(&["notes.md", "src/main.rs"]) {
-            Ok(Command::Run(paths)) => {
-                assert_eq!(paths, vec![PathBuf::from("notes.md"), PathBuf::from("src/main.rs")]);
-            }
-            _ => panic!("expected paths"),
-        }
-    }
-
-    #[test]
-    fn double_dash_ends_options() {
-        match parse(&["--", "--version", "-h"]) {
-            Ok(Command::Run(paths)) => {
-                assert_eq!(paths, vec![PathBuf::from("--version"), PathBuf::from("-h")]);
-            }
-            _ => panic!("expected paths"),
-        }
-    }
-
-    #[test]
-    fn dash_prefixed_path_works_without_double_dash() {
-        match parse(&["./-weird-name"]) {
-            Ok(Command::Run(paths)) => assert_eq!(paths, vec![PathBuf::from("./-weird-name")]),
-            _ => panic!("expected paths"),
-        }
-    }
-
-    #[test]
-    fn unknown_option_is_an_error() {
-        assert_eq!(parse(&["--versoin"]).err(), Some(OsString::from("--versoin")));
-    }
-}
-
-
 fn build_menus() -> Vec<Menu> {
     use gpui_kit::component::input::{Copy, Cut, Paste, Redo, Replace, Search, SelectAll, Undo};
 
@@ -388,5 +332,61 @@ fn window_error_message(err: &str) -> String {
     #[cfg(not(target_os = "linux"))]
     {
         format!("slate: couldn't open a window: {err}")
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    // Import explicitly: the crate-root `use gpui_kit::*` brings GPUI's `test`
+    // attribute macro into scope under `test-support`, which would shadow `#[test]`.
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    use super::{Command, parse_args};
+
+    fn parse(args: &[&str]) -> Result<Command, OsString> {
+        parse_args(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn version_and_help_flags() {
+        assert!(matches!(parse(&["--version"]), Ok(Command::Version)));
+        assert!(matches!(parse(&["-V"]), Ok(Command::Version)));
+        assert!(matches!(parse(&["--help"]), Ok(Command::Help)));
+        assert!(matches!(parse(&["-h"]), Ok(Command::Help)));
+    }
+
+    #[test]
+    fn paths_are_opened_in_order() {
+        match parse(&["notes.md", "src/main.rs"]) {
+            Ok(Command::Run(paths)) => {
+                assert_eq!(paths, vec![PathBuf::from("notes.md"), PathBuf::from("src/main.rs")]);
+            }
+            _ => panic!("expected paths"),
+        }
+    }
+
+    #[test]
+    fn double_dash_ends_options() {
+        match parse(&["--", "--version", "-h"]) {
+            Ok(Command::Run(paths)) => {
+                assert_eq!(paths, vec![PathBuf::from("--version"), PathBuf::from("-h")]);
+            }
+            _ => panic!("expected paths"),
+        }
+    }
+
+    #[test]
+    fn dash_prefixed_path_works_without_double_dash() {
+        match parse(&["./-weird-name"]) {
+            Ok(Command::Run(paths)) => assert_eq!(paths, vec![PathBuf::from("./-weird-name")]),
+            _ => panic!("expected paths"),
+        }
+    }
+
+    #[test]
+    fn unknown_option_is_an_error() {
+        assert_eq!(parse(&["--versoin"]).err(), Some(OsString::from("--versoin")));
     }
 }

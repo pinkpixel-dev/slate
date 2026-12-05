@@ -171,6 +171,22 @@ fn quitting_without_edits_closes_right_away(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn opening_a_file_into_pristine_untitled_renames_tab(cx: &mut TestAppContext) {
+    let dir = test_dir("open-rename");
+    let file = dir.join("hello.txt");
+    std::fs::write(&file, "hello\n").unwrap();
+    let (handle, workspace) = open_workspace(cx, &dir);
+
+    assert_eq!(tab_names(cx, &workspace), ["Untitled"]);
+    open_file(cx, handle, &workspace, &file);
+    assert_eq!(tab_names(cx, &workspace), ["hello.txt"]);
+    cx.update(|cx| {
+        assert_eq!(workspace.read(cx).buffers.len(), 1);
+        assert_eq!(workspace.read(cx).active_buffer().document.display_name(), "hello.txt");
+    });
+}
+
+#[gpui_kit::test]
 fn opening_a_file_reuses_the_empty_tab_and_is_remembered(cx: &mut TestAppContext) {
     let dir = test_dir("open");
     let file = dir.join("notes.md");

@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use futures::StreamExt as _;
 use futures::channel::mpsc;
+use futures::StreamExt as _;
 use gpui_kit::component::input::Rope;
 use gpui_kit::*;
 
@@ -69,11 +69,9 @@ struct QueuedSnapshot {
 }
 
 /// Owns the background task that serializes and writes session snapshots.
-/// Snapshots are written in the order they arrive, so an older save can never
-/// land after a newer one. `written` guards against a synchronous write (at
-/// quit) being overwritten by a snapshot that was queued before it.
+/// Keeps only the latest queued snapshot (coalescing) to avoid unbounded work.
 pub(super) struct SessionWriter {
-    tx: mpsc::UnboundedSender<QueuedSnapshot>,
+    tx: mpsc::Sender<QueuedSnapshot>,
     next_seq: AtomicU64,
     written: Arc<Mutex<u64>>,
     _task: Task<()>,
@@ -81,20 +79,23 @@ pub(super) struct SessionWriter {
 
 impl SessionWriter {
     fn new(path: PathBuf, cx: &App) -> Self {
-        let (tx, mut rx) = mpsc::unbounded::<QueuedSnapshot>();
+        let (tx, mut rx) = mpsc::channel::<QueuedSnapshot>(1);
         let written = Arc::new(Mutex::new(0));
         let worker_written = written.clone();
         let task = cx.background_spawn(async move {
-            while let Some(queued) = rx.next().await {
-                let json = storage::to_json(&queued.snapshot.into_session());
+            while let Some(mut latest) = rx.next().await {
+                while let Ok(Some(next)) = rx.try_next() {
+                    latest = next;
+                }
+                let json = storage::to_json(&latest.snapshot.into_session());
                 let mut last = worker_written.lock().unwrap();
-                if queued.seq <= *last {
+                if latest.seq <= *last {
                     continue;
                 }
                 if let Err(err) = storage::write_atomic(&path, &json) {
                     eprintln!("slate: couldn't write {}: {err}", path.display());
                 }
-                *last = queued.seq;
+                *last = latest.seq;
             }
         });
         Self {
@@ -109,11 +110,10 @@ impl SessionWriter {
         self.next_seq.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    fn send(&self, snapshot: SessionSnapshot) {
+    fn send(&mut self, snapshot: SessionSnapshot) {
         let seq = self.next_seq();
-        if self.tx.unbounded_send(QueuedSnapshot { seq, snapshot }).is_err() {
-            eprintln!("slate: session writer stopped");
-        }
+        let queued = QueuedSnapshot { seq, snapshot };
+        let _ = self.tx.try_send(queued);
     }
 
     /// Writes on the calling thread, superseding any snapshot queued earlier.

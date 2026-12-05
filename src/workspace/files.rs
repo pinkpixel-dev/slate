@@ -105,6 +105,7 @@ impl Workspace {
             let buffer = &mut self.buffers[self.active];
             buffer.document = document;
             buffer.color = color;
+            buffer.refresh_labels();
             buffer.detect_indent(&text, indent_width, cx);
             buffer.editor.update(cx, |state, cx| {
                 state.set_highlighter(language, cx);

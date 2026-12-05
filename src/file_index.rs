@@ -136,7 +136,7 @@ mod tests {
 
         assert_eq!(list_files(&root, false), vec!["README.md", "src/main.rs", "src/nested/deep.rs"]);
         let all = list_files(&root, true);
-        assert!(all.contains(&".env".to_string()) && all.contains(&"node_modules/pkg/index.js".to_string()));
+        assert!(all.iter().any(|i| i == ".env") && all.iter().any(|i| i == "node_modules/pkg/index.js"));
         assert!(!all.iter().any(|file| file.starts_with(".git/")));
     }
 }

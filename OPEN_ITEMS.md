@@ -23,6 +23,14 @@ Ranked first because it is the only open item with a failing test suite attached
 because the obvious theory — that the `ctrl-` spelling was wrong on macOS — turned out
 to be mostly irrelevant. Record that before someone re-derives it.
 
+**Update 2026-12-05.** The `cmd-home`, `cmd-end`, `cmd-shift-home` and
+`cmd-shift-end` chords are now bound in `src/workspace/mod.rs` `init` (context
+`"Input"`), mirroring the `ctrl-` variants that gpui-base installs only off macOS.
+The macOS CI run at `c6ad615` went from 15 failures to 3: the 12 cursor-placement
+failures listed below now pass. The remaining 3 are separate: the two minimap tests
+(`0` vs `301` lines) and `find_in_files_opens_the_match_at_its_line`
+(`assertion failed: dialog_open(cx, handle)`).
+
 **What the three runs say.** Across `29e75fe`, `2f00531` and `b954f96` the failing set
 has been 18, 16, 15. Four tests were fixed by binding chords as `secondary-`
 (`applying_a_color_keeps_the_format_and_undoes_in_one_step`, `ctrl_g_jumps_to_a_line`,

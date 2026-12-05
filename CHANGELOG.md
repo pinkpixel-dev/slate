@@ -48,6 +48,7 @@
 ### 🐛 Fixes
 
 - The minimap stays visible when word wrap is on instead of disappearing. With wrap on, its viewport box follows logical lines, since the editor doesn't expose wrapped rows
+- On macOS, `Cmd+Home`, `Cmd+End`, `Cmd+Shift+Home` and `Cmd+Shift+End` now move the cursor/selection like their `Ctrl` counterparts do on Linux and Windows. gpui-base only installs the `ctrl-` spellings off macOS, so these chords were dead on Mac and tests that press them (via the platform-neutral `secondary-` chords) saw the cursor stay at the end
 
 ### 📦 Packaging
 

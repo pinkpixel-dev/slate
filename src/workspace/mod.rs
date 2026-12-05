@@ -58,7 +58,9 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::input::{Editor, Input, InputState, Position};
+use gpui_kit::component::input::{
+    Editor, Input, InputState, Position, MoveToEnd, MoveToStart, SelectToEnd, SelectToStart,
+};
 use gpui_kit::component::resizable::ResizableState;
 use gpui_kit::*;
 
@@ -116,6 +118,16 @@ const WORD_COUNT_DELAY: Duration = Duration::from_millis(200);
 const PREVIEW_SYNC_DELAY: Duration = Duration::from_millis(200);
 
 pub fn init(cx: &mut App) {
+    // gpui-base binds ctrl-home/ctrl-end (and the shift variants) only off
+    // macOS, and never binds the cmd- spellings. Bind them here so the
+    // chords resolve on macOS too; on other platforms the ctrl- chords
+    // already exist there.
+    cx.bind_keys([
+        KeyBinding::new("cmd-home", MoveToStart, Some("Input")),
+        KeyBinding::new("cmd-end", MoveToEnd, Some("Input")),
+        KeyBinding::new("cmd-shift-home", SelectToStart, Some("Input")),
+        KeyBinding::new("cmd-shift-end", SelectToEnd, Some("Input")),
+    ]);
     cx.bind_keys([
         KeyBinding::new("secondary-n", NewFile, Some(KEY_CONTEXT)),
         KeyBinding::new("secondary-o", Open, Some(KEY_CONTEXT)),

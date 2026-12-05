@@ -96,6 +96,17 @@ fn line_shortcuts_duplicate_move_and_undo(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn cmd_home_moves_the_cursor_to_the_start(cx: &mut TestAppContext) {
+    let (handle, workspace) = open_workspace(cx, &test_dir("cmd-home"));
+    type_text(cx, handle, "a\nb\nc");
+    // `cmd-home` is the macOS spelling of the chord the tests send as
+    // `secondary-home`; it must move the cursor to the start on every OS.
+    press(cx, handle, "cmd-home");
+    press(cx, handle, "secondary-shift-d");
+    assert_eq!(editor_text(cx, &workspace), "a\na\nb\nc");
+}
+
+#[gpui_kit::test]
 fn ctrl_slash_toggles_comments_for_the_language(cx: &mut TestAppContext) {
     let (handle, workspace) = rust_tab(cx, "comment", "let x = 1;\n");
     press(cx, handle, "secondary-/");

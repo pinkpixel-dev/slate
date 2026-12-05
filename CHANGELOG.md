@@ -7,12 +7,15 @@
 - Slate now runs on macOS, Windows, and X11 Linux, not just Wayland. Config and state go to the right place on each system: the XDG directories on Linux and BSD, `Application Support` on macOS, and `%APPDATA%` / `%LOCALAPPDATA%` on Windows
 - The single-instance handoff works on Windows too, through a named pipe instead of a Unix socket, so `slate notes.txt` still opens a tab in the running window
 - Saves stay atomic on every platform. On Windows, the temp-file-and-rename path keeps permissions and detects hard links, and the title bar no longer treats menu clicks as window drags
-- Shortcut chords now use gpui's `secondary-` modifier, so the key that means "the platform's command key" is `Cmd` on macOS and `Ctrl` on Linux and Windows. Previously every chord was spelled `ctrl-`, which is what a Wayland-only Slate had reason to do. `Ctrl+Tab` and `Ctrl+Shift+Tab` stay on `Ctrl` everywhere, because macOS gives `Cmd+Tab` to the window manager
+- Shortcut chords now use gpui's `secondary-` modifier, so the key that means "the platform's command key" is `Cmd` on macOS and `Ctrl` on Linux and Windows. Find, Save, Close tab, Quit and the rest follow the platform: `Cmd+F`, `Cmd+S`, `Cmd+W`, `Cmd+Q` on a Mac. Previously every chord was spelled `ctrl-`, which is what a Wayland-only Slate had reason to do
+- `Ctrl+Tab` and `Ctrl+Shift+Tab` stay on `Ctrl` on every platform. macOS gives `Cmd+Tab` to the window manager, so binding it would have traded a broken shortcut for one no app can see
+- Shortcut references in this file and in the docs are written as `Ctrl+...`. On macOS read those as `Cmd+...`
 
 ### 🛠️ Build
 
 - `Ctrl+B` builds the current project and shows the output in a panel along the bottom, streaming stdout and stderr as it runs. It runs `cargo build` for a Cargo project, `npm run build --if-present` for a `package.json`, `make` for a Makefile, `rustc` for a standalone Rust file, and `python3` for a Python file
 - The panel takes input, so builds that ask questions keep working, and it shows the exit code when the build finishes
+- Per-test temporary directories are now unique per call rather than per name. Two storage tests passed the same name and were sharing one directory, each deleting the other's files between the write and the read. It surfaced as an intermittent Linux CI failure where a settings file parsed to the struct default instead of the value under test, because `load_json` falls back to `Default` on anything it cannot parse
 
 ### 🎛️ Title bar
 

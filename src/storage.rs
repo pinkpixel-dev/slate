@@ -27,7 +27,9 @@ pub struct Settings {
     pub restore_session: bool,
     /// Show the minimap along the editor's right edge (hidden while word wrap is on).
     pub show_minimap: bool,
-    /// Show a clickable square after lines with color values in them.
+    /// Show a clickable square after lines with color values in them. Off by
+    /// default: scanning is scheduled on every text change, so it costs something
+    /// in files that have no color values to show.
     pub color_swatches: bool,
     /// Strip trailing whitespace (not in Markdown) and add a final newline when saving.
     pub trim_whitespace_on_save: bool,
@@ -57,7 +59,11 @@ impl Default for Settings {
             indent_width: DEFAULT_INDENT_WIDTH,
             restore_session: true,
             show_minimap: true,
-            color_swatches: true,
+            // Off by default. `refresh_colors` scans the whole document on every
+            // text change, and only earns that back in a file that has color
+            // values in it. Turning swatches on rescans every open tab, so the
+            // feature is still complete for whoever wants it.
+            color_swatches: false,
             trim_whitespace_on_save: false,
             word_complete: true,
             menu_style: MenuStyle::default(),

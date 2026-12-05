@@ -100,7 +100,7 @@ impl Workspace {
         div()
             .id(("tab", id.0))
             .role(Role::Tab)
-            .aria_label(if dirty { format!("{label}, unsaved") } else { label.to_string() })
+            .aria_label(buffer.aria_label().clone())
             .aria_selected(selected)
             .group(group.clone())
             .relative()

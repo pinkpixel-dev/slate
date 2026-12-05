@@ -71,6 +71,10 @@ pub struct Buffer {
     pub label: SharedString,
     pub path_label: Option<SharedString>,
     pub drag_group: SharedString,
+    /// The accessibility label the tab strip would show for the current
+    /// `label` and dirty state, rebuilt only when either changes. Building it
+    /// in `render_tab` would allocate a `String` per tab per frame.
+    aria_label: RefCell<Option<(SharedString, bool)>>,
     /// The file changed on disk while this tab had unsaved edits.
     pub disk_conflict: bool,
     /// Saves still writing. Disk checks wait for them, so our own writes
@@ -123,6 +127,7 @@ impl Buffer {
             .path()
             .map(|path| path.display().to_string().into());
         let drag_group: SharedString = format!("tab-{}", id.0).into();
+        let aria_label = RefCell::new(None);
         let workspace = cx.entity().downgrade();
         let editor = cx.new(|cx| {
             let mut state = EditorState::new(window, cx)
@@ -183,6 +188,7 @@ impl Buffer {
             label,
             path_label,
             drag_group,
+            aria_label,
             disk_conflict: false,
             saves_in_flight: 0,
             preview: None,
@@ -207,6 +213,25 @@ impl Buffer {
             .path()
             .map(|path| path.display().to_string().into());
         self.drag_group = format!("tab-{}", self.id.0).into();
+        // The label changed, so the cached accessibility label is stale.
+        *self.aria_label.borrow_mut() = None;
+    }
+
+    /// The tab's accessibility label, cached against the label and dirty flag
+    /// it was built from. The tab strip asks for this every frame; without the
+    /// cache that is one `String` allocation per tab per frame.
+    pub(super) fn aria_label(&self) -> SharedString {
+        let dirty = self.document.is_dirty();
+        let mut cached = self.aria_label.borrow_mut();
+        if cached.as_ref().is_none_or(|(_, was_dirty)| *was_dirty != dirty) {
+            let text: SharedString = aria_label_for(&self.label, dirty).into();
+            *cached = Some((text.clone(), dirty));
+            return text;
+        }
+        cached
+            .as_ref()
+            .map(|(text, _)| text.clone())
+            .unwrap_or_else(|| self.label.clone())
     }
 
     pub fn set_indent(&mut self, indent: Indent, cx: &mut App) {
@@ -260,5 +285,15 @@ fn tab_size(indent: Indent) -> TabSize {
     TabSize {
         tab_size: indent.width,
         hard_tabs: indent.hard_tabs,
+    }
+}
+
+/// The tab's accessibility label. Unsaved tabs say so, so the state isn't only
+/// conveyed by the dot.
+fn aria_label_for(label: &SharedString, dirty: bool) -> String {
+    if dirty {
+        format!("{label}, unsaved")
+    } else {
+        label.to_string()
     }
 }

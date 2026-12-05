@@ -32,6 +32,11 @@
 
 - `Ctrl`+scroll zooms the editor text, along with the existing `Ctrl+=` and `Ctrl+-`. A line of wheel travel is one zoom step, and trackpads zoom smoothly. `Ctrl+0` still resets
 
+### 🎨 Color swatches
+
+- Color swatches now default to off. With them on, every text change scheduled a scan of the whole document for color values, whether or not the file had any, so typing paid for a full scan per keystroke in files where no swatch would ever be drawn
+- Turning them on with Toggle Color Swatches, or the switch in Settings, rescans every open tab and keeps rescanning as you type, so starting off costs nothing. Settings you saved earlier are remembered, so this only changes fresh installs and configs that never mentioned swatches
+
 ### 🐛 Fixes
 
 - The minimap stays visible when word wrap is on instead of disappearing. With wrap on, its viewport box follows logical lines, since the editor doesn't expose wrapped rows
